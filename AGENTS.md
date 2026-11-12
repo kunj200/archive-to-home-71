@@ -28,3 +28,6 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+- App data lives in one `app_documents` table (collection, id, user_id, jsonb data) accessed through `src/app/lib/docstore.ts`, a Firestore-style shim; all writes go through the `apply_doc_ops` RPC so batches and increments stay atomic. Why: preserves the migrated app's business logic unchanged.
+- Files under `src/app/` imported from the original project may carry `// @ts-nocheck`; remove it only when fixing that file's types. Why: source was written for a looser TS config.

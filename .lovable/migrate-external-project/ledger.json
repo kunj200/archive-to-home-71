@@ -1,0 +1,8 @@
+[
+ {"capability":"code","source":"React+Vite SPA (Google AI Studio)","outcome":"migrate","status":"verified","next_action":"none"},
+ {"capability":"schema","source":"Firestore collections","outcome":"migrate to Cloud app_documents table + apply_doc_ops","status":"verified","next_action":"none"},
+ {"capability":"records","source":"Firestore","outcome":"migrate","status":"pending","next_action":"user exports Firestore collections as JSON"},
+ {"capability":"auth identities","source":"Firebase Auth (email + Google)","outcome":"migrate to Cloud auth (email + Google)","status":"pending","next_action":"user exports Firebase Auth users"},
+ {"capability":"authorization","source":"firestore.rules owner-only","outcome":"RLS user_id = auth.uid()","status":"verified","next_action":"none"},
+ {"capability":"storage/AI/payments/webhooks/schedules","source":"none used (genai dep unused)","outcome":"n/a","status":"verified","next_action":"none"}
+]
