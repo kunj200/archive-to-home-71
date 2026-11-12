@@ -14,13 +14,39 @@ export type Database = {
   }
   public: {
     Tables: {
-      [_ in never]: never
+      app_documents: {
+        Row: {
+          collection: string
+          created_at: string
+          data: Json
+          id: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          collection: string
+          created_at?: string
+          data?: Json
+          id: string
+          updated_at?: string
+          user_id?: string
+        }
+        Update: {
+          collection?: string
+          created_at?: string
+          data?: Json
+          id?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      apply_doc_ops: { Args: { ops: Json }; Returns: undefined }
     }
     Enums: {
       [_ in never]: never
