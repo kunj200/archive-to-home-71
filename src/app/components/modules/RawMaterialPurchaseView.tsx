@@ -1,6 +1,7 @@
 // @ts-nocheck -- imported as-is from the original project (written for a looser TypeScript config)
 import React, { useState } from 'react';
 import { useData } from '../../context/DataContext';
+import { MaterialPicker } from '../purchase/MaterialPicker';
 import { formatINR, formatIndianNumber, formatDate, getTodayDate } from '../../utils/formatters';
 import { Purchase, PurchaseItem, MaterialCategory, UnitType, PaymentMethod } from '../../types';
 import {
@@ -1545,14 +1546,6 @@ export const RawMaterialPurchaseView: React.FC = () => {
                     <span className="text-xs font-bold uppercase tracking-wider text-slate-700">
                       Purchase Items ({lines.length} सामग्री):
                     </span>
-                    <button
-                      type="button"
-                      onClick={handleAddLine}
-                      className="px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-800 text-xs font-bold hover:bg-emerald-200 flex items-center gap-1 cursor-pointer"
-                    >
-                      <Plus className="w-3 h-3" />
-                      <span>+ Add Item</span>
-                    </button>
                   </div>
 
                   <div className="space-y-2">
@@ -1562,17 +1555,12 @@ export const RawMaterialPurchaseView: React.FC = () => {
                         className="p-3 bg-white rounded-xl border border-slate-200 flex flex-col sm:flex-row items-center gap-2"
                       >
                         <div className="flex-1 w-full">
-                          <select
+                          <MaterialPicker
+                            materials={materials}
                             value={line.materialId}
-                            onChange={(e) => handleLineChange(idx, 'materialId', e.target.value)}
+                            onChange={(id) => handleLineChange(idx, 'materialId', id)}
                             className="w-full px-2.5 py-2 rounded-lg border border-slate-300 text-xs font-semibold bg-white"
-                          >
-                            {materials.map((m) => (
-                              <option key={m.id} value={m.id}>
-                                {m.name} ({m.isPatti ? 'KG' : m.unit}) • Stock: {m.currentStock}
-                              </option>
-                            ))}
-                          </select>
+                          />
                         </div>
 
                         <div className="w-full sm:w-28 flex items-center gap-1">
@@ -1617,6 +1605,14 @@ export const RawMaterialPurchaseView: React.FC = () => {
                         </button>
                       </div>
                     ))}
+                    <button
+                      type="button"
+                      onClick={handleAddLine}
+                      className="w-full py-2.5 rounded-xl border-2 border-dashed border-emerald-300 bg-emerald-50 text-emerald-800 text-xs font-bold hover:bg-emerald-100 flex items-center justify-center gap-1 cursor-pointer"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>Add Item / सामग्री जोड़ें</span>
+                    </button>
                   </div>
 
                   {/* Multi Subtotal, Discount, Surcharges & Final Payable */}
@@ -1746,21 +1742,16 @@ export const RawMaterialPurchaseView: React.FC = () => {
                     <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
                       Raw Material Item *
                     </label>
-                    <select
+                    <MaterialPicker
+                      materials={materials}
                       value={singleMatId}
-                      onChange={(e) => {
-                        setSingleMatId(e.target.value);
-                        const m = materials.find((mat) => mat.id === e.target.value);
+                      onChange={(id) => {
+                        setSingleMatId(id);
+                        const m = materials.find((mat) => mat.id === id);
                         if (m?.avgRate) setSingleRate(m.avgRate);
                       }}
                       className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-semibold bg-white"
-                    >
-                      {materials.map((m) => (
-                        <option key={m.id} value={m.id}>
-                          {m.name} ({m.isPatti ? 'KG' : m.unit}) • Stock: {m.currentStock}
-                        </option>
-                      ))}
-                    </select>
+                    />
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
