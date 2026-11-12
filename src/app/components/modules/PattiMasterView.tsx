@@ -227,15 +227,6 @@ export const PattiMasterView: React.FC<PattiMasterViewProps> = ({ onNavigateToPu
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          <button
-            type="button"
-            onClick={() => ensureStandardPattiAndBoxComponents()}
-            className="px-3.5 py-2.5 rounded-2xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 font-bold text-xs lg:text-sm shadow-xs transition-colors flex items-center gap-2 cursor-pointer"
-            title="Verify 4 standard patti categories & box boms"
-          >
-            <RefreshCw className="w-4 h-4 text-emerald-700" />
-            <span>Sync Standards / मानक सिंक</span>
-          </button>
 
           <button
             type="button"

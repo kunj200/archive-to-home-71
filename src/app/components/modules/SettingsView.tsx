@@ -174,16 +174,6 @@ export const SettingsView: React.FC = () => {
             <Download className="w-4 h-4 text-emerald-700" />
             <span>Export JSON Backup / बैकअप</span>
           </button>
-
-          <button
-            type="button"
-            onClick={handleSeedData}
-            disabled={seeding}
-            className="px-4 py-2.5 rounded-2xl bg-emerald-800 hover:bg-emerald-900 text-white font-bold text-xs lg:text-sm shadow-md transition-all flex items-center gap-2 cursor-pointer disabled:opacity-50"
-          >
-            <Sparkles className="w-4 h-4 text-emerald-300" />
-            <span>{seeding ? 'Loading...' : 'Load Sample Data / डेमो डेटा'}</span>
-          </button>
         </div>
       </div>
 

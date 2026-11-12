@@ -148,7 +148,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({ activeTab, setActiveTab })
       labelEn: 'Factory Settings',
       labelHi: 'सेटिंग्स व बैकअप',
       icon: Settings,
-      desc: 'GSTIN, profile, data backup & demo seed',
+      desc: 'GSTIN, profile, data backup',
     },
   ];
 

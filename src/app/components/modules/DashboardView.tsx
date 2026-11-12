@@ -181,16 +181,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             Welcome to SweetBox Manager! / आपका स्वागत है
           </h3>
           <p className="text-xs text-amber-800 max-w-lg mx-auto">
-            Your database is ready. You can start creating your materials and box recipes, or click below to immediately load a full sweet box factory sample data pack (Duplex boards, foil, glue, 500g Kaju Katli boxes, 1kg Royal Mithai boxes, karigars, and bills).
+            Your database is ready. You can start creating your materials and box recipes, starting with your purchase bills.
           </p>
-          <button
-            type="button"
-            onClick={seedInitialData}
-            className="inline-flex items-center gap-2 px-5 py-3 rounded-2xl bg-emerald-800 hover:bg-emerald-900 text-white font-bold text-sm shadow-md transition-all cursor-pointer"
-          >
-            <Sparkles className="w-4 h-4 text-emerald-300" />
-            <span>Load Sample Factory Data / नमूना डेटा लोड करें</span>
-          </button>
         </div>
       )}
 

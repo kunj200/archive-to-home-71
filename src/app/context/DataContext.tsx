@@ -2291,7 +2291,9 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   // ===================== SEED SAMPLE DATA =====================
+  // Sample/demo data loading is permanently disabled for production use.
   const seedInitialData = async () => {
+    return;
     if (!user) throw new Error('User not authenticated');
     const uid = user.uid;
     const today = getTodayDate();
@@ -2777,8 +2779,9 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   // ===================== KARNI PRODUCTIONS COMPREHENSIVE AUTO-SETUP =====================
+  // Disabled: it re-created starter materials and stock on every load, duplicating data.
   const ensureKarniProductionSetup = async () => {
-    if (!user) return;
+    return;
     const uid = user.uid;
 
     const batch = writeBatch(db);
@@ -3332,7 +3335,6 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
   useEffect(() => {
     if (!loading && user && !hasEnsuredRef.current) {
       hasEnsuredRef.current = true;
-      ensureKarniProductionSetup().catch(console.error);
     }
   }, [loading, user]);
 
