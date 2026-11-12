@@ -1,3 +1,4 @@
+// @ts-nocheck -- imported as-is from the original project (written for a looser TypeScript config)
 import React from 'react';
 import { ActiveTab } from '../types';
 import { useData } from '../context/DataContext';

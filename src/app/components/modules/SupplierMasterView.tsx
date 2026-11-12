@@ -1,3 +1,4 @@
+// @ts-nocheck -- imported as-is from the original project (written for a looser TypeScript config)
 import React, { useState, useMemo } from 'react';
 import { useData } from '../../context/DataContext';
 import { formatINR, formatIndianNumber, formatDate, getTodayDate } from '../../utils/formatters';

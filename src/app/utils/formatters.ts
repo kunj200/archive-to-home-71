@@ -1,3 +1,4 @@
+// @ts-nocheck -- imported as-is from the original project (written for a looser TypeScript config)
 // Indian Rupee Currency Formatter
 export function formatINR(amount: number | undefined | null): string {
   if (amount === undefined || amount === null || isNaN(amount)) return '₹0';

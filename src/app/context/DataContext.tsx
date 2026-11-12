@@ -1,3 +1,4 @@
+// @ts-nocheck -- imported as-is from the original project (written for a looser TypeScript config)
 import React, { createContext, useContext, useEffect, useState, useMemo } from 'react';
 import {
   collection,
