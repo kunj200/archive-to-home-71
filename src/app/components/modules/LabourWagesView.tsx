@@ -1,0 +1,528 @@
+import React, { useState } from 'react';
+import { useData } from '../../context/DataContext';
+import { formatINR, formatIndianNumber, formatDate, getTodayDate, WORKER_ROLES } from '../../utils/formatters';
+import { Worker, WageRecord } from '../../types';
+import {
+  HardHat,
+  Plus,
+  Search,
+  Phone,
+  Coins,
+  Calendar,
+  CheckCircle2,
+  Clock,
+  ArrowUpRight,
+  UserCheck,
+} from 'lucide-react';
+
+export const LabourWagesView: React.FC = () => {
+  const { workers, wages, addWorker, recordWage } = useData();
+
+  const [search, setSearch] = useState('');
+  const [showAddWorkerModal, setShowAddWorkerModal] = useState(false);
+  const [showWageModal, setShowWageModal] = useState(false);
+  const [selectedWorkerForWage, setSelectedWorkerForWage] = useState<Worker | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+
+  // New Worker Form
+  const [name, setName] = useState('');
+  const [role, setRole] = useState<Worker['role']>('DIE_CUTTER');
+  const [phone, setPhone] = useState('');
+  const [wageType, setWageType] = useState<Worker['wageType']>('DAILY');
+  const [rate, setRate] = useState<number | ''>(650);
+
+  // Wage / Advance Form
+  const [wageDate, setWageDate] = useState(getTodayDate());
+  const [recordType, setRecordType] = useState<WageRecord['type']>('WAGE_PAYMENT');
+  const [wageAmount, setWageAmount] = useState<number | ''>(650);
+  const [wageStatus, setWageStatus] = useState<WageRecord['status']>('PAID');
+  const [remarks, setRemarks] = useState('');
+
+  const resetWorkerForm = () => {
+    setName('');
+    setRole('DIE_CUTTER');
+    setPhone('');
+    setWageType('DAILY');
+    setRate(650);
+  };
+
+  const handleOpenAddWorker = () => {
+    resetWorkerForm();
+    setShowAddWorkerModal(true);
+  };
+
+  const handleOpenRecordWage = (w?: Worker) => {
+    const worker = w || workers[0];
+    setSelectedWorkerForWage(worker || null);
+    setWageDate(getTodayDate());
+    setRecordType('WAGE_PAYMENT');
+    setWageAmount(worker ? worker.rate : 650);
+    setWageStatus('PAID');
+    setRemarks('');
+    setShowWageModal(true);
+  };
+
+  const handleCreateWorker = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!name.trim() || !rate) return;
+
+    setSubmitting(true);
+    try {
+      await addWorker({
+        name: name.trim(),
+        role,
+        phone: phone.trim(),
+        wageType,
+        rate: Number(rate),
+        active: true,
+      });
+      setShowAddWorkerModal(false);
+      resetWorkerForm();
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleCreateWageRecord = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedWorkerForWage || !wageAmount) return;
+
+    setSubmitting(true);
+    try {
+      await recordWage({
+        workerId: selectedWorkerForWage.id,
+        workerName: selectedWorkerForWage.name,
+        date: wageDate,
+        type: recordType,
+        amount: Number(wageAmount),
+        status: wageStatus,
+        remarks: remarks.trim(),
+      });
+      setShowWageModal(false);
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const filteredWorkers = workers.filter((w) => {
+    const q = search.toLowerCase();
+    return w.name.toLowerCase().includes(q) || w.role.toLowerCase().includes(q) || w.phone.includes(q);
+  });
+
+  const totalWagesPaid = wages
+    .filter((w) => w.status === 'PAID')
+    .reduce((sum, w) => sum + (w.amount || 0), 0);
+
+  return (
+    <div className="space-y-6 pb-20 lg:pb-8">
+      {/* Top Banner */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h2 className="text-xl lg:text-2xl font-extrabold text-slate-900 tracking-tight flex items-center gap-2">
+            <HardHat className="w-6 h-6 text-emerald-800" />
+            <span>Labour & Wages / कारीगर व मजदूरी</span>
+          </h2>
+          <p className="text-xs lg:text-sm text-slate-500 mt-0.5">
+            डाई कटिंग मास्टर, पेस्टिंग कारीगर, दैनिक हाजिरी, उजरत (Piece-Rate) व अग्रिम (Advance) खाता
+          </p>
+        </div>
+
+        <div className="flex items-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => handleOpenRecordWage()}
+            disabled={workers.length === 0}
+            className="px-3.5 py-2.5 rounded-2xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 font-bold text-xs lg:text-sm shadow-xs transition-colors flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+          >
+            <Coins className="w-4 h-4 text-emerald-700" />
+            <span>+ Record Wage / मजदूरी भुगतान</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleOpenAddWorker}
+            className="px-4 py-2.5 rounded-2xl bg-emerald-700 hover:bg-emerald-800 active:scale-95 text-white font-bold text-xs lg:text-sm shadow-md transition-all flex items-center gap-2 cursor-pointer"
+          >
+            <Plus className="w-4 h-4" />
+            <span>+ Add Worker / नया कारीगर</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Metrics */}
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+        <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-xs">
+          <div className="text-[11px] font-bold text-slate-500 uppercase">Active Staff</div>
+          <div className="text-lg font-black text-slate-900 mt-0.5">{workers.length}</div>
+          <div className="text-[10px] text-slate-400">कुल सक्रिय कारीगर</div>
+        </div>
+
+        <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-xs">
+          <div className="text-[11px] font-bold text-slate-500 uppercase">Total Wages Paid</div>
+          <div className="text-lg font-black text-emerald-800 mt-0.5">
+            {formatINR(totalWagesPaid)}
+          </div>
+          <div className="text-[10px] text-emerald-700">कुल वितरित मजदूरी</div>
+        </div>
+
+        <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-xs">
+          <div className="text-[11px] font-bold text-slate-500 uppercase">Wage Records</div>
+          <div className="text-lg font-black text-slate-900 mt-0.5">{wages.length}</div>
+          <div className="text-[10px] text-slate-400">दर्ज हाजिरी व भुगतान</div>
+        </div>
+
+        <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-xs">
+          <div className="text-[11px] font-bold text-slate-500 uppercase">Pending Advances</div>
+          <div className="text-lg font-black text-amber-700 mt-0.5">
+            {formatINR(
+              wages
+                .filter((w) => w.type === 'ADVANCE')
+                .reduce((sum, w) => sum + (w.amount || 0), 0)
+            )}
+          </div>
+          <div className="text-[10px] text-amber-700">कारीगरों को दिया गया अग्रिम</div>
+        </div>
+      </div>
+
+      {/* Two Column Layout: Workers Roster & Wage Transaction Log */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        {/* Workers Roster (1 Col) */}
+        <div className="bg-white rounded-3xl p-5 border border-slate-200/80 shadow-xs space-y-4">
+          <div className="flex items-center justify-between">
+            <h3 className="font-extrabold text-base text-slate-900">
+              Factory Workers / कारीगर सूची
+            </h3>
+            <span className="text-xs font-bold text-emerald-800">{workers.length} Members</span>
+          </div>
+
+          {workers.length === 0 ? (
+            <div className="text-center py-8 text-xs text-slate-400">
+              No workers added. Click "+ Add Worker".
+            </div>
+          ) : (
+            <div className="space-y-2.5">
+              {workers.map((w) => (
+                <div
+                  key={w.id}
+                  className="p-3.5 rounded-2xl bg-slate-50 border border-slate-100 flex flex-col justify-between space-y-2 hover:bg-emerald-50/40 transition-colors"
+                >
+                  <div className="flex items-start justify-between">
+                    <div>
+                      <div className="font-bold text-xs text-slate-900">{w.name}</div>
+                      <div className="text-[11px] text-slate-500 mt-0.5">
+                        {WORKER_ROLES[w.role]?.en || w.role} ({WORKER_ROLES[w.role]?.hi})
+                      </div>
+                    </div>
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">
+                      {w.wageType === 'DAILY' ? 'Daily' : 'Piece-rate'}
+                    </span>
+                  </div>
+
+                  <div className="flex items-center justify-between text-xs pt-1 border-t border-slate-200/60">
+                    <span className="font-bold text-slate-700">
+                      Rate: ₹{w.rate} {w.wageType === 'DAILY' ? '/day' : '/1000 pcs'}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => handleOpenRecordWage(w)}
+                      className="px-2.5 py-1 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-[11px] cursor-pointer"
+                    >
+                      + Pay
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* Wage Transaction History (2 Cols) */}
+        <div className="lg:col-span-2 bg-white rounded-3xl p-5 border border-slate-200/80 shadow-xs space-y-4">
+          <div className="flex items-center justify-between">
+            <div>
+              <h3 className="font-extrabold text-base text-slate-900">
+                Wage & Advance Payment Register
+              </h3>
+              <p className="text-xs text-slate-500">कारीगरों को किए गए दैनिक भुगतान व अग्रिम का ब्यौरा</p>
+            </div>
+          </div>
+
+          {wages.length === 0 ? (
+            <div className="text-center py-12 text-xs text-slate-400">
+              No wage payments recorded yet.
+            </div>
+          ) : (
+            <div className="divide-y divide-slate-100 text-xs">
+              {wages
+                .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
+                .map((wg) => (
+                  <div key={wg.id} className="py-3 flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-3">
+                      <div
+                        className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 font-bold ${
+                          wg.type === 'ADVANCE'
+                            ? 'bg-amber-100 text-amber-800'
+                            : 'bg-emerald-100 text-emerald-800'
+                        }`}
+                      >
+                        <Coins className="w-4 h-4" />
+                      </div>
+
+                      <div>
+                        <div className="font-bold text-slate-900 text-xs">{wg.workerName}</div>
+                        <div className="text-[11px] text-slate-500">
+                          {formatDate(wg.date)} • {wg.type.replace('_', ' ')}
+                          {wg.remarks && ` • ${wg.remarks}`}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="text-right">
+                      <div className="font-extrabold text-slate-900 text-sm">
+                        {formatINR(wg.amount)}
+                      </div>
+                      <span className="inline-block mt-0.5 text-[10px] font-bold text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded-full">
+                        {wg.status}
+                      </span>
+                    </div>
+                  </div>
+                ))}
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Add Worker Modal */}
+      {showAddWorkerModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div
+            className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs transition-opacity"
+            onClick={() => !submitting && setShowAddWorkerModal(false)}
+          />
+
+          <div className="relative bg-white rounded-3xl max-w-md w-full shadow-2xl p-6 border border-slate-100 z-10 animate-in zoom-in-95 duration-150">
+            <h3 className="font-extrabold text-lg text-slate-900 mb-1">
+              Add New Karigar / कारीगर जोड़ें
+            </h3>
+            <p className="text-xs text-slate-500 mb-4">कारीगर का नाम, काम और मजदूरी दर भरें</p>
+
+            <form onSubmit={handleCreateWorker} className="space-y-4">
+              <div>
+                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
+                  Worker Name *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder="e.g. Rameshwar Lal"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs lg:text-sm font-semibold focus:ring-2 focus:ring-emerald-500 focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
+                  Factory Role / काम का प्रकार
+                </label>
+                <select
+                  value={role}
+                  onChange={(e) => setRole(e.target.value as Worker['role'])}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-semibold focus:ring-2 focus:ring-emerald-500 focus:outline-none bg-white"
+                >
+                  {Object.entries(WORKER_ROLES).map(([k, v]) => (
+                    <option key={k} value={k}>
+                      {v.en} ({v.hi})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
+                  Phone Number
+                </label>
+                <input
+                  type="tel"
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                  placeholder="+91 98765 43210"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-semibold focus:ring-2 focus:ring-emerald-500 focus:outline-none"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
+                    Wage Type
+                  </label>
+                  <select
+                    value={wageType}
+                    onChange={(e) => setWageType(e.target.value as Worker['wageType'])}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-bold focus:ring-2 focus:ring-emerald-500 focus:outline-none bg-white"
+                  >
+                    <option value="DAILY">Daily Wage / दिहाड़ी</option>
+                    <option value="PIECE_RATE">Piece Rate / उजरत</option>
+                    <option value="MONTHLY">Monthly / मासिक वेतन</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
+                    Wage Rate (₹) *
+                  </label>
+                  <input
+                    type="number"
+                    min="1"
+                    required
+                    value={rate}
+                    onChange={(e) => setRate(e.target.value === '' ? '' : Number(e.target.value))}
+                    placeholder="₹ 650"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-bold focus:ring-2 focus:ring-emerald-500 focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div className="flex gap-3 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowAddWorkerModal(false)}
+                  className="flex-1 py-3 rounded-xl border border-slate-300 text-slate-700 font-bold text-xs hover:bg-slate-50 cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="flex-1 py-3 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs shadow-md transition-all cursor-pointer disabled:opacity-50"
+                >
+                  {submitting ? 'Saving...' : 'Add Worker / सुरक्षित करें'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Record Wage Modal */}
+      {showWageModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div
+            className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs transition-opacity"
+            onClick={() => !submitting && setShowWageModal(false)}
+          />
+
+          <div className="relative bg-white rounded-3xl max-w-md w-full shadow-2xl p-6 border border-slate-100 z-10 animate-in zoom-in-95 duration-150">
+            <h3 className="font-extrabold text-base text-slate-900 mb-1">
+              Record Wage Payout / मजदूरी भुगतान
+            </h3>
+            <p className="text-xs text-slate-500 mb-4">दैनिक मजदूरी या अग्रिम राशि दर्ज करें</p>
+
+            <form onSubmit={handleCreateWageRecord} className="space-y-4">
+              <div>
+                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
+                  Worker / कारीगर *
+                </label>
+                <select
+                  value={selectedWorkerForWage?.id || ''}
+                  onChange={(e) => {
+                    const w = workers.find((w) => w.id === e.target.value);
+                    setSelectedWorkerForWage(w || null);
+                    if (w) setWageAmount(w.rate);
+                  }}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-bold focus:ring-2 focus:ring-emerald-500 focus:outline-none bg-white"
+                >
+                  {workers.map((w) => (
+                    <option key={w.id} value={w.id}>
+                      {w.name} ({WORKER_ROLES[w.role]?.en || w.role})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
+                    Entry Type / प्रकार
+                  </label>
+                  <select
+                    value={recordType}
+                    onChange={(e) => setRecordType(e.target.value as WageRecord['type'])}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-semibold focus:ring-2 focus:ring-emerald-500 focus:outline-none bg-white"
+                  >
+                    <option value="WAGE_PAYMENT">Daily Wage / मजदूरी</option>
+                    <option value="ADVANCE">Advance / अग्रिम पेशगी</option>
+                    <option value="BONUS">Bonus / इनाम</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
+                    Date / तारीख
+                  </label>
+                  <input
+                    type="date"
+                    required
+                    value={wageDate}
+                    onChange={(e) => setWageDate(e.target.value)}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-semibold focus:ring-2 focus:ring-emerald-500 focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
+                  Amount Paid / राशि (₹) *
+                </label>
+                <input
+                  type="number"
+                  min="1"
+                  required
+                  value={wageAmount}
+                  onChange={(e) =>
+                    setWageAmount(e.target.value === '' ? '' : Number(e.target.value))
+                  }
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-base font-extrabold focus:ring-2 focus:ring-emerald-500 focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
+                  Remarks / टिप्पणी
+                </label>
+                <input
+                  type="text"
+                  value={remarks}
+                  onChange={(e) => setRemarks(e.target.value)}
+                  placeholder="e.g. Die cutting for 3000 boxes batch completed"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-medium focus:ring-2 focus:ring-emerald-500 focus:outline-none"
+                />
+              </div>
+
+              <div className="flex gap-3 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowWageModal(false)}
+                  className="flex-1 py-3 rounded-xl border border-slate-300 text-slate-700 font-bold text-xs hover:bg-slate-50 cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="flex-1 py-3 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs shadow-md transition-all cursor-pointer disabled:opacity-50"
+                >
+                  {submitting ? 'Saving...' : 'Record Payout / भुगतान दर्ज करें'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
