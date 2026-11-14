@@ -197,6 +197,7 @@ export const ProductionBOMView: React.FC = () => {
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {boms.map((bom) => {
             const targetProduct = products.find((p) => p.id === bom.productId);
+            const linkedMaster = targetProduct || inventoryItems.find((item) => item.id === bom.productId);
             const margin =
               targetProduct && targetProduct.salePrice > 0
                 ? Math.round(
@@ -245,7 +246,8 @@ export const ProductionBOMView: React.FC = () => {
                     {bom.boxName}
                   </h3>
                   <div className="text-xs text-slate-500 font-medium">
-                    Linked to: {targetProduct ? `${targetProduct.name} (${targetProduct.size})` : 'Product'}
+                    Linked to: {linkedMaster ? `${linkedMaster.name} (${linkedMaster.size || linkedMaster.unit || 'PCS'})` : 'Missing master item'}
+                    {!targetProduct && linkedMaster && <span className="text-amber-700"> — currently Raw Material</span>}
                   </div>
 
                   {/* Materials breakdown */}
@@ -381,6 +383,11 @@ export const ProductionBOMView: React.FC = () => {
                     className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs lg:text-sm font-semibold focus:ring-2 focus:ring-emerald-500 focus:outline-none bg-white"
                   >
                     <option value="" disabled>-- Select Finished Box --</option>
+                    {productId && !products.some((p) => p.id === productId) && (
+                      <option value={productId}>
+                        {inventoryItems.find((item) => item.id === productId)?.name || 'Preserved master'} (Raw Material — retained recipe link)
+                      </option>
+                    )}
                     {products.map((p) => (
                       <option key={p.id} value={p.id}>
                         {p.name} ({p.size})
