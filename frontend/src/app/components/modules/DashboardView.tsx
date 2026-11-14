@@ -383,6 +383,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         </div>
 
         {/* Bar chart representation */}
+        <div className="max-w-full overflow-x-auto">
         <div className="grid min-w-[300px] grid-cols-7 gap-2 lg:gap-4 items-end h-44 pt-4 border-b border-slate-100">
           {last7Days.map((d, idx) => {
             const prodHeight = Math.max(8, Math.min(100, (d.prodCount / maxDailyProd) * 100));
@@ -427,6 +428,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               </div>
             );
           })}
+        </div>
         </div>
       </div>
 
