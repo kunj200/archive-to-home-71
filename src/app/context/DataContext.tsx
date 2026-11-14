@@ -40,9 +40,16 @@ import {
 import { getTodayDate } from '../utils/formatters';
 import { calculateMaterialStockValue, calculatePurchaseCostState } from '../utils/inventoryCalculations';
 import { planConsumptionEdit, planFinishedStockEdit, toStockUnits } from '../utils/productionEdit';
+import {
+  moveMasterItemBetweenCollections,
+  type MasterItemEditValues,
+  type MasterItemType,
+} from '../utils/masterItemConversion';
 
 interface DataContextType {
   materials: Material[];
+  /** Raw materials plus ready boxes used as components; selection lists still use materials/products. */
+  inventoryItems: Material[];
   purchases: Purchase[];
   products: Product[];
   boms: BOM[];
@@ -154,6 +161,7 @@ interface DataContextType {
   addProduct: (data: Omit<Product, 'id' | 'userId' | 'createdAt'>) => Promise<string>;
   updateProduct: (id: string, data: Partial<Product>) => Promise<void>;
   deleteProduct: (id: string) => Promise<void>;
+  convertMasterItemType: (id: string, targetType: MasterItemType, data: MasterItemEditValues) => Promise<void>;
   adjustProductStock: (id: string, newStock: number, reason: string) => Promise<void>;
 
   // BOM Actions
@@ -342,6 +350,25 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   // ID generator
   const createId = () => `${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
+
+  // Recipes keep their component IDs when a master changes type. Resolve those IDs in both
+  // collections, while normal purchase/sales selectors continue to use only their own type.
+  const inventoryItems = useMemo<Material[]>(() => {
+    const materialIds = new Set(materials.map((item) => item.id));
+    const productComponents = products
+      .filter((product) => !materialIds.has(product.id))
+      .map((product: any) => ({
+        ...product,
+        unit: product.unit || product.sellingUnit || 'PCS',
+        avgRate: product.avgRate ?? product.estCost ?? 0,
+        purchaseRate: product.purchaseRate ?? product.estCost ?? 0,
+        sellingRate: product.sellingRate ?? product.salePrice ?? 0,
+      }));
+    return [...materials, ...productComponents];
+  }, [materials, products]);
+
+  const getInventoryCollection = (id: string) =>
+    materials.some((item) => item.id === id) ? 'materials' : 'products';
 
   // ===================== MATERIAL ACTIONS =====================
   const addMaterial = async (data: Omit<Material, 'id' | 'userId' | 'createdAt'>) => {
@@ -1664,6 +1691,37 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
+  const convertMasterItemType = async (
+    id: string,
+    targetType: MasterItemType,
+    data: MasterItemEditValues,
+  ) => {
+    if (!user) throw new Error('User not authenticated');
+    const changedAt = new Date().toISOString();
+    const result = moveMasterItemBetweenCollections(
+      materials as any,
+      products as any,
+      id,
+      targetType,
+      data,
+      changedAt,
+    );
+    const sourceCollection = result.sourceType === 'MATERIAL' ? 'materials' : 'products';
+    const targetCollection = targetType === 'MATERIAL' ? 'materials' : 'products';
+
+    try {
+      // One atomic operation: the same ID appears in exactly one master collection afterwards.
+      // No transaction or stock-ledger document is added, deleted, or rewritten.
+      const batch = writeBatch(db);
+      batch.set(doc(db, targetCollection, id), result.record);
+      batch.delete(doc(db, sourceCollection, id));
+      await batch.commit();
+    } catch (err) {
+      handleFirestoreError(err, OperationType.UPDATE, `${sourceCollection}/${id}`);
+      throw err;
+    }
+  };
+
   const adjustProductStock = async (id: string, newStock: number, reason: string) => {
     if (!user) throw new Error('User not authenticated');
     const prod = products.find((p) => p.id === id);
@@ -1715,9 +1773,9 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     try {
       await setDoc(doc(db, 'boms', id), newBOM);
 
-      // Link to product if product has no bomId
-      if (data.productId) {
-        await updateDoc(doc(db, 'products', data.productId), {
+      // Keep the recipe link valid even if its linked master is currently a raw material.
+      if (data.productId && inventoryItems.some((item) => item.id === data.productId)) {
+        await updateDoc(doc(db, getInventoryCollection(data.productId), data.productId), {
           bomId: id,
           estCost: data.estimatedCostPerUnit,
         });
@@ -1736,8 +1794,8 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
         ...data,
         updatedAt: new Date().toISOString(),
       });
-      if (data.productId && data.estimatedCostPerUnit !== undefined) {
-        await updateDoc(doc(db, 'products', data.productId), {
+      if (data.productId && data.estimatedCostPerUnit !== undefined && inventoryItems.some((item) => item.id === data.productId)) {
+        await updateDoc(doc(db, getInventoryCollection(data.productId), data.productId), {
           estCost: data.estimatedCostPerUnit,
         });
       }
@@ -1834,7 +1892,8 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       // 5. Stock Sufficiency Check & Patti Conversion Check
       for (const item of itemsToDeduct) {
-        const mat = materials.find((m) => m.id === item.materialId);
+        const mat = inventoryItems.find((m) => m.id === item.materialId);
+        if (!mat) throw new Error(`Recipe component not found: "${item.materialName}" (${item.materialId})`);
         const isPattiItem = mat?.isPatti || mat?.category === 'PATTI' || item.role === 'PATTI';
 
         if (isPattiItem) {
@@ -1867,7 +1926,9 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       // 6. Perform inventory deductions and ledger logging
       for (const item of itemsToDeduct) {
         if (item.quantity > 0) {
-          const mat = materials.find((m) => m.id === item.materialId);
+          const mat = inventoryItems.find((m) => m.id === item.materialId);
+          const componentCollection = getInventoryCollection(item.materialId);
+          const componentItemType = componentCollection === 'materials' ? 'MATERIAL' : 'BOX';
           const isPattiItem = mat?.isPatti || mat?.category === 'PATTI' || item.role === 'PATTI';
 
           if (isPattiItem && mat?.piecesPerKg && mat.piecesPerKg > 0) {
@@ -1876,7 +1937,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
             const currentMatStock = mat ? (mat.currentStock || 0) : 0;
             const newMatStock = Math.max(0, Math.round((currentMatStock - kgToDeduct) * 1000) / 1000);
 
-            batch.update(doc(db, 'materials', item.materialId), {
+            batch.update(doc(db, componentCollection, item.materialId), {
               currentStock: increment(-kgToDeduct),
               updatedAt: new Date().toISOString(),
             });
@@ -1885,7 +1946,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
             const matLedgerEntry: StockLedger = {
               id: matLedgerId,
               userId: user.uid,
-              itemType: 'MATERIAL',
+              itemType: componentItemType,
               itemId: item.materialId,
               itemName: item.materialName,
               date: data.date,
@@ -1902,7 +1963,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
             const currentMatStock = mat ? mat.currentStock : 0;
             const newMatStock = Math.max(0, currentMatStock - item.quantity);
 
-            batch.update(doc(db, 'materials', item.materialId), {
+            batch.update(doc(db, componentCollection, item.materialId), {
               currentStock: increment(-item.quantity),
               updatedAt: new Date().toISOString(),
             });
@@ -1911,7 +1972,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
             const matLedgerEntry: StockLedger = {
               id: matLedgerId,
               userId: user.uid,
-              itemType: 'MATERIAL',
+              itemType: componentItemType,
               itemId: item.materialId,
               itemName: item.materialName,
               date: data.date,
@@ -1949,7 +2010,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const newLines = fields.materialsConsumed || [];
 
     for (const line of newLines) {
-      const mat = materials.find((m) => m.id === line.materialId);
+      const mat = inventoryItems.find((m) => m.id === line.materialId);
       const isPatti = mat?.isPatti || mat?.category === 'PATTI' || line.role === 'PATTI';
       if (isPatti && line.quantity > 0 && (!mat?.piecesPerKg || mat.piecesPerKg <= 0)) {
         throw new Error(`उत्पादन रोका गया (Production Blocked): "${line.materialName}" का 1 KG में Pieces रूपांतरण सेट नहीं है। कृपया पट्टी मास्टर में रूपांतरण दर्ज करें।`);
@@ -1958,16 +2019,17 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     // Original movements written when this batch was recorded.
     const isBatchEntry = (l: StockLedger) => l.referenceNo === old.batchNumber && l.date === old.date;
-    const oldMatLedger = stockLedger.filter((l) => isBatchEntry(l) && l.itemType === 'MATERIAL' && l.type === 'OUT' && (l.notes || '').startsWith(`Consumed in batch ${old.batchNumber}`));
+    // Component entries may be MATERIAL or BOX after a master type conversion.
+    const oldMatLedger = stockLedger.filter((l) => isBatchEntry(l) && l.type === 'OUT' && (l.notes || '').startsWith(`Consumed in batch ${old.batchNumber}`));
     const oldBoxLedger = stockLedger.filter((l) => isBatchEntry(l) && l.itemType === 'BOX' && l.type === 'IN' && l.itemId === old.productId && (l.notes || '').startsWith('Production Batch'));
     let oldConsumed = new Map<string, number>();
     if (oldMatLedger.length > 0) {
       for (const l of oldMatLedger) oldConsumed.set(l.itemId, Math.round(((oldConsumed.get(l.itemId) || 0) + l.quantity) * 1000) / 1000);
     } else {
-      oldConsumed = toStockUnits(old.materialsConsumed || [], materials as any);
+      oldConsumed = toStockUnits(old.materialsConsumed || [], inventoryItems as any);
     }
-    const newConsumed = toStockUnits(newLines, materials as any);
-    const matPlan = planConsumptionEdit(oldConsumed, newConsumed, materials as any);
+    const newConsumed = toStockUnits(newLines, inventoryItems as any);
+    const matPlan = planConsumptionEdit(oldConsumed, newConsumed, inventoryItems as any);
     const boxPlan = planFinishedStockEdit(old.productId, old.quantityProduced, fields.productId, fields.quantityProduced, products as any);
 
     if (!allowNegativeStock && matPlan.shortages.length > 0) {
@@ -1994,7 +2056,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
         batch.update(doc(db, 'products', prodId), { currentStock: increment(delta), updatedAt: now });
       }
       for (const [matId, delta] of matPlan.deltas) {
-        batch.update(doc(db, 'materials', matId), { currentStock: increment(delta), updatedAt: now });
+        batch.update(doc(db, getInventoryCollection(matId), matId), { currentStock: increment(delta), updatedAt: now });
       }
 
       // Replace this batch's ledger movements so history shows one set, on the revised date.
@@ -2010,14 +2072,15 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       } as StockLedger);
       for (const [matId, qty] of newConsumed) {
         if (!(qty > 0)) continue;
-        const mat = materials.find((m) => m.id === matId);
+        const mat = inventoryItems.find((m) => m.id === matId);
+        const componentItemType = getInventoryCollection(matId) === 'materials' ? 'MATERIAL' : 'BOX';
         const line = newLines.find((l) => l.materialId === matId);
         const isPatti = mat?.isPatti || mat?.category === 'PATTI' || line?.role === 'PATTI';
         const reuse = oldMatLedger.find((l) => l.itemId === matId);
         const ledgerId = reuse?.id || createId();
         const after = Math.round(((mat?.currentStock || 0) + (matPlan.deltas.get(matId) || 0)) * 1000) / 1000;
         batch.set(doc(db, 'stock_ledger', ledgerId), {
-          id: ledgerId, userId: user.uid, itemType: 'MATERIAL', itemId: matId, itemName: line?.materialName || mat?.name || 'Material',
+          id: ledgerId, userId: user.uid, itemType: componentItemType, itemId: matId, itemName: line?.materialName || mat?.name || 'Material',
           date: fields.date, type: 'OUT', quantity: qty, unit: isPatti ? 'KG' : (line?.unit || mat?.unit || 'PCS'), balanceAfter: Math.max(0, after),
           referenceNo: fields.batchNumber,
           notes: isPatti
@@ -2551,6 +2614,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     <DataContext.Provider
       value={{
         materials,
+        inventoryItems,
         purchases,
         products,
         boms,
@@ -2596,6 +2660,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
         addProduct,
         updateProduct,
         deleteProduct,
+        convertMasterItemType,
         adjustProductStock,
 
         addBOM,

@@ -11,6 +11,7 @@ export const ProductionManagementView: React.FC = () => {
     products,
     boms,
     materials,
+    inventoryItems,
     workers,
     recordProductionBatch,
     updateProductionBatch,
@@ -68,7 +69,7 @@ export const ProductionManagementView: React.FC = () => {
   ) => {
     const setConsumedItems = (items: ConsumedComponent[]) => {
       const adjusted = items.map((it) => {
-        const mat = materials.find((m) => m.id === it.materialId);
+        const mat = inventoryItems.find((m) => m.id === it.materialId);
         const back = restore.get(it.materialId) || 0;
         const isPatti = mat?.isPatti || mat?.category === 'PATTI' || it.role === 'PATTI';
         const extra = isPatti ? (mat?.piecesPerKg ? Math.round(back * mat.piecesPerKg) : 0) : back;
@@ -83,7 +84,7 @@ export const ProductionManagementView: React.FC = () => {
     if (bom && bom.items.length > 0) {
       const factor = bom.batchBaseQty > 0 ? batchQty / bom.batchBaseQty : 1;
       const loaded: ConsumedComponent[] = bom.items.map((it) => {
-        const mat = materials.find((m) => m.id === it.materialId);
+        const mat = inventoryItems.find((m) => m.id === it.materialId);
         const qtyNeeded = Math.round(it.quantityNeeded * factor * 100) / 100;
         const isPatti = mat?.isPatti || mat?.category === 'PATTI' || it.role === 'PATTI';
         const hasConversion = typeof mat?.piecesPerKg === 'number' && mat.piecesPerKg > 0;
@@ -117,7 +118,7 @@ export const ProductionManagementView: React.FC = () => {
       // Dynamic fallback mapping using product's bottom, folding, patti fields
       const loaded: ConsumedComponent[] = [];
       if (prod?.bottomMaterialId) {
-        const mat = materials.find((m) => m.id === prod.bottomMaterialId);
+        const mat = inventoryItems.find((m) => m.id === prod.bottomMaterialId);
         loaded.push({
           materialId: prod.bottomMaterialId,
           materialName: mat?.name || 'Box Bottom',
@@ -130,7 +131,7 @@ export const ProductionManagementView: React.FC = () => {
         });
       }
       if (prod?.foldingMaterialId) {
-        const mat = materials.find((m) => m.id === prod.foldingMaterialId);
+        const mat = inventoryItems.find((m) => m.id === prod.foldingMaterialId);
         loaded.push({
           materialId: prod.foldingMaterialId,
           materialName: mat?.name || 'Folding',
@@ -143,7 +144,7 @@ export const ProductionManagementView: React.FC = () => {
         });
       }
       if (prod?.pattiMaterialId) {
-        const mat = materials.find((m) => m.id === prod.pattiMaterialId);
+        const mat = inventoryItems.find((m) => m.id === prod.pattiMaterialId);
         const hasConversion = typeof mat?.piecesPerKg === 'number' && mat.piecesPerKg > 0;
         let availableStock = 0;
         let unitCost = 0;
@@ -188,7 +189,7 @@ export const ProductionManagementView: React.FC = () => {
 
   // Check if any required Patti component lacks piecesPerKg conversion (Rule 10)
   const unconfiguredPattiItems = consumedItems.filter((item) => {
-    const mat = materials.find((m) => m.id === item.materialId);
+    const mat = inventoryItems.find((m) => m.id === item.materialId);
     const isPatti = mat?.isPatti || mat?.category === 'PATTI' || item.role === 'PATTI';
     return isPatti && (!mat?.piecesPerKg || mat.piecesPerKg <= 0);
   });
@@ -196,7 +197,7 @@ export const ProductionManagementView: React.FC = () => {
 
   // Check if any material is insufficient (excluding unconfigured Patti which has dedicated blocker)
   const insufficientItems = consumedItems.filter((item) => {
-    const mat = materials.find((m) => m.id === item.materialId);
+    const mat = inventoryItems.find((m) => m.id === item.materialId);
     const isPatti = mat?.isPatti || mat?.category === 'PATTI' || item.role === 'PATTI';
     if (isPatti && (!mat?.piecesPerKg || mat.piecesPerKg <= 0)) return false;
     return item.availableStock < item.quantity;
@@ -249,7 +250,7 @@ export const ProductionManagementView: React.FC = () => {
       .forEach((l) => restore.set(l.itemId, (restore.get(l.itemId) || 0) + l.quantity));
     if (restore.size === 0) {
       (b.materialsConsumed || []).forEach((c) => {
-        const mat = materials.find((m) => m.id === c.materialId);
+        const mat = inventoryItems.find((m) => m.id === c.materialId);
         const isPatti = mat?.isPatti || mat?.category === 'PATTI' || c.role === 'PATTI';
         const q = isPatti ? (mat?.piecesPerKg ? Math.round((c.quantity / mat.piecesPerKg) * 1000) / 1000 : 0) : c.quantity;
         restore.set(c.materialId, (restore.get(c.materialId) || 0) + q);
@@ -621,7 +622,7 @@ export const ProductionManagementView: React.FC = () => {
                 {consumedItems.length > 0 ? (
                   <div className="space-y-2">
                     {consumedItems.map((item, idx) => {
-                      const mat = materials.find((m) => m.id === item.materialId);
+                      const mat = inventoryItems.find((m) => m.id === item.materialId);
                       const isPattiItem = mat?.isPatti || mat?.category === 'PATTI' || item.role === 'PATTI';
                       const isPattiUnconfigured = isPattiItem && (!mat?.piecesPerKg || mat.piecesPerKg <= 0);
                       const isSufficient = isPattiUnconfigured ? false : item.availableStock >= item.quantity;

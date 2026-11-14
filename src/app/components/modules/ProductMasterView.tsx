@@ -4,6 +4,10 @@ import { useData } from '../../context/DataContext';
 import { formatINR, formatIndianNumber, formatDate, getTodayDate } from '../../utils/formatters';
 import { Material, Product, MaterialCategory, UnitType } from '../../types';
 import {
+  getMasterItemReferenceImpact,
+  type MasterItemType,
+} from '../../utils/masterItemConversion';
+import {
   Package,
   Boxes,
   Plus,
@@ -28,10 +32,16 @@ export const ProductMasterView: React.FC = () => {
   const {
     materials,
     products,
+    purchases,
+    boms,
+    productionBatches,
+    sales,
+    stockLedger,
     addMaterial,
     updateMaterial,
     addProduct,
     updateProduct,
+    convertMasterItemType,
     businessProfile,
   } = useData();
 
@@ -61,6 +71,9 @@ export const ProductMasterView: React.FC = () => {
   } | null>(null);
 
   const [submitting, setSubmitting] = useState(false);
+  const [originalItemType, setOriginalItemType] = useState<MasterItemType | null>(null);
+  const [typeChangeConfirmed, setTypeChangeConfirmed] = useState(false);
+  const [saveError, setSaveError] = useState('');
 
   // Unified items list
   interface UnifiedMasterItem {
@@ -95,6 +108,9 @@ export const ProductMasterView: React.FC = () => {
       currentStock: m.currentStock || 0,
       minStockAlert: m.minStockAlert || 0,
       isActive: m.isActive !== false, // default true
+      hsnCode: (m as any).hsnCode || '',
+      size: (m as any).size || '',
+      notes: (m as any).notes || '',
       isPatti: m.isPatti || m.category === 'PATTI',
       rawItem: m,
     }));
@@ -113,6 +129,7 @@ export const ProductMasterView: React.FC = () => {
       minStockAlert: p.minStockAlert || 0,
       isActive: (p as any).isActive !== false, // default true
       hsnCode: p.hsnCode || '4819',
+      notes: (p as any).notes || '',
       rawItem: p,
     }));
 
@@ -160,7 +177,10 @@ export const ProductMasterView: React.FC = () => {
   const totalLowStock = allItems.filter((i) => i.currentStock <= i.minStockAlert).length;
   const totalActive = allItems.filter((i) => i.isActive).length;
 
-  const handleOpenAdd = (type: 'MATERIAL' | 'PRODUCT' = 'MATERIAL') => {
+  const handleOpenAdd = (type: MasterItemType = 'MATERIAL') => {
+    setOriginalItemType(null);
+    setTypeChangeConfirmed(false);
+    setSaveError('');
     setEditingItem({
       itemType: type,
       name: '',
@@ -180,6 +200,9 @@ export const ProductMasterView: React.FC = () => {
   };
 
   const handleOpenEdit = (item: UnifiedMasterItem) => {
+    setOriginalItemType(item.itemType);
+    setTypeChangeConfirmed(false);
+    setSaveError('');
     setEditingItem({
       id: item.id,
       itemType: item.itemType,
@@ -199,6 +222,38 @@ export const ProductMasterView: React.FC = () => {
     setShowModal(true);
   };
 
+  const isTypeChange = Boolean(
+    editingItem?.id && originalItemType && editingItem.itemType !== originalItemType
+  );
+
+  const conversionImpact = useMemo(() => {
+    if (!editingItem?.id || !isTypeChange) return null;
+    return getMasterItemReferenceImpact(editingItem.id, {
+      purchases,
+      boms,
+      products,
+      productionBatches,
+      sales,
+      stockLedger,
+    });
+  }, [editingItem?.id, isTypeChange, purchases, boms, products, productionBatches, sales, stockLedger]);
+
+  const handleItemTypeChange = (targetType: MasterItemType) => {
+    if (!editingItem || editingItem.itemType === targetType) return;
+    const materialCategories = ['BOTTOM', 'FOLDING', 'PATTI', 'BOARD', 'PAPER', 'GLUE', 'FILM', 'FOIL', 'RIBBON', 'ACCESSORIES', 'SWEET_BOX', 'OTHER'];
+    const productCategories = ['SWEET_BOX', 'KAJU_KATLI', 'MITHAI_MIX', 'LADOO', 'DRY_FRUIT', 'WEDDING_GIFT', 'FANCY_RIGID', 'WINDOW_BOX', 'OTHER'];
+    const allowed = targetType === 'MATERIAL' ? materialCategories : productCategories;
+    setEditingItem({
+      ...editingItem,
+      itemType: targetType,
+      category: allowed.includes(editingItem.category)
+        ? editingItem.category
+        : (targetType === 'MATERIAL' ? 'OTHER' : 'SWEET_BOX'),
+    });
+    setTypeChangeConfirmed(false);
+    setSaveError('');
+  };
+
   const handleToggleStatus = async (item: UnifiedMasterItem) => {
     try {
       const newStatus = !item.isActive;
@@ -215,7 +270,12 @@ export const ProductMasterView: React.FC = () => {
   const handleSaveModal = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingItem || !editingItem.name.trim()) return;
+    if (isTypeChange && !typeChangeConfirmed) {
+      setSaveError('Please review the impact warning and confirm the item type change.');
+      return;
+    }
 
+    setSaveError('');
     setSubmitting(true);
     try {
       const pRate = Number(editingItem.purchaseRate) || 0;
@@ -223,14 +283,31 @@ export const ProductMasterView: React.FC = () => {
       const minStock = Number(editingItem.minStockAlert) || 0;
       const curStock = Number(editingItem.currentStock) || 0;
 
-      if (editingItem.itemType === 'MATERIAL') {
+      if (isTypeChange && editingItem.id) {
+        await convertMasterItemType(editingItem.id, editingItem.itemType, {
+          name: editingItem.name,
+          nameHindi: editingItem.nameHindi,
+          category: editingItem.category,
+          size: editingItem.size,
+          unit: editingItem.unit,
+          purchaseRate: pRate,
+          sellingRate: sRate,
+          minStockAlert: minStock,
+          isActive: editingItem.isActive,
+          hsnCode: editingItem.hsnCode,
+          notes: editingItem.notes,
+        });
+      } else if (editingItem.itemType === 'MATERIAL') {
         const isPatti = editingItem.category === 'PATTI' || editingItem.unit === 'KG';
         if (editingItem.id) {
           await updateMaterial(editingItem.id, {
             name: editingItem.name.trim(),
             nameHindi: editingItem.nameHindi.trim(),
             category: editingItem.category as MaterialCategory,
+            size: editingItem.size.trim(),
             unit: editingItem.unit as UnitType,
+            hsnCode: editingItem.hsnCode.trim(),
+            notes: editingItem.notes,
             purchaseRate: pRate,
             sellingRate: sRate,
             avgRate: pRate > 0 ? pRate : undefined,
@@ -243,7 +320,10 @@ export const ProductMasterView: React.FC = () => {
             name: editingItem.name.trim(),
             nameHindi: editingItem.nameHindi.trim(),
             category: editingItem.category as MaterialCategory,
+            size: editingItem.size.trim(),
             unit: editingItem.unit as UnitType,
+            hsnCode: editingItem.hsnCode.trim(),
+            notes: editingItem.notes,
             currentStock: curStock,
             minStockAlert: minStock,
             avgRate: pRate,
@@ -289,8 +369,11 @@ export const ProductMasterView: React.FC = () => {
 
       setShowModal(false);
       setEditingItem(null);
-    } catch (err) {
+      setOriginalItemType(null);
+      setTypeChangeConfirmed(false);
+    } catch (err: any) {
       console.error(err);
+      setSaveError(err?.message || 'Could not save the master item. No changes were applied.');
     } finally {
       setSubmitting(false);
     }
@@ -722,55 +805,41 @@ export const ProductMasterView: React.FC = () => {
             </div>
 
             <form onSubmit={handleSaveModal} className="space-y-4 pt-3 overflow-y-auto flex-1 pr-1">
-              {/* Type Switcher (Only if creating new) */}
-              {!editingItem.id && (
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
-                    Item Master Type / आइटम का प्रकार *
-                  </label>
-                  <div className="grid grid-cols-2 gap-2">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setEditingItem({
-                          ...editingItem,
-                          itemType: 'MATERIAL',
-                          category: 'BOTTOM',
-                          unit: 'PCS',
-                        })
-                      }
-                      className={`p-2.5 rounded-xl border text-xs font-extrabold flex items-center justify-center gap-2 transition-all cursor-pointer ${
-                        editingItem.itemType === 'MATERIAL'
-                          ? 'border-emerald-600 bg-emerald-50 text-emerald-900 shadow-xs'
-                          : 'border-slate-200 text-slate-600 hover:bg-slate-50'
-                      }`}
-                    >
-                      <Layers className="w-4 h-4" />
-                      <span>Raw Material (कच्चा माल)</span>
-                    </button>
+              {/* Required for both new and existing masters. */}
+              <div>
+                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
+                  Item Master Type / आइटम का प्रकार *
+                </label>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2" role="group" aria-label="Item Master Type">
+                  <button
+                    type="button"
+                    aria-pressed={editingItem.itemType === 'MATERIAL'}
+                    onClick={() => handleItemTypeChange('MATERIAL')}
+                    className={`p-3 rounded-xl border text-xs font-extrabold flex items-center justify-center gap-2 transition-all cursor-pointer ${
+                      editingItem.itemType === 'MATERIAL'
+                        ? 'border-emerald-600 bg-emerald-50 text-emerald-900 shadow-xs'
+                        : 'border-slate-200 text-slate-600 hover:bg-slate-50'
+                    }`}
+                  >
+                    <Layers className="w-4 h-4 shrink-0" />
+                    <span>Raw Material (कच्चा माल)</span>
+                  </button>
 
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setEditingItem({
-                          ...editingItem,
-                          itemType: 'PRODUCT',
-                          category: 'SWEET_BOX',
-                          unit: 'PCS',
-                        })
-                      }
-                      className={`p-2.5 rounded-xl border text-xs font-extrabold flex items-center justify-center gap-2 transition-all cursor-pointer ${
-                        editingItem.itemType === 'PRODUCT'
-                          ? 'border-indigo-600 bg-indigo-50 text-indigo-900 shadow-xs'
-                          : 'border-slate-200 text-slate-600 hover:bg-slate-50'
-                      }`}
-                    >
-                      <Package className="w-4 h-4" />
-                      <span>Ready Sweet Box (तैयार डिब्बा)</span>
-                    </button>
-                  </div>
+                  <button
+                    type="button"
+                    aria-pressed={editingItem.itemType === 'PRODUCT'}
+                    onClick={() => handleItemTypeChange('PRODUCT')}
+                    className={`p-3 rounded-xl border text-xs font-extrabold flex items-center justify-center gap-2 transition-all cursor-pointer ${
+                      editingItem.itemType === 'PRODUCT'
+                        ? 'border-indigo-600 bg-indigo-50 text-indigo-900 shadow-xs'
+                        : 'border-slate-200 text-slate-600 hover:bg-slate-50'
+                    }`}
+                  >
+                    <Package className="w-4 h-4 shrink-0" />
+                    <span>Ready Sweet Box (तैयार डिब्बा)</span>
+                  </button>
                 </div>
-              )}
+              </div>
 
               {/* Names */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -803,7 +872,7 @@ export const ProductMasterView: React.FC = () => {
               </div>
 
               {/* Category, Unit & Size */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className={`grid grid-cols-1 ${editingItem.itemType === 'PRODUCT' ? 'sm:grid-cols-3' : 'sm:grid-cols-2'} gap-3`}>
                 <div>
                   <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
                     Category *
@@ -813,17 +882,33 @@ export const ProductMasterView: React.FC = () => {
                     onChange={(e) => setEditingItem({ ...editingItem, category: e.target.value })}
                     className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-semibold bg-white"
                   >
-                    <option value="BOTTOM">Bottom (पेंदा)</option>
-                    <option value="FOLDING">Inner Folding (फोल्डिंग)</option>
-                    <option value="PATTI">Patti (पट्टी)</option>
-                    <option value="SWEET_BOX">Finished Sweet Box (तैयार डिब्बा)</option>
-                    <option value="PAPER">Paper / Board (कागज़ / बोर्ड)</option>
-                    <option value="GLUE">Glue / Adhesive (गोंद)</option>
-                    <option value="FILM">Lamination Film (फिल्म)</option>
-                    <option value="FOIL">Stamping Foil (फॉइल)</option>
-                    <option value="RIBBON">Ribbon (फीता)</option>
-                    <option value="ACCESSORIES">Accessories (सामग्री)</option>
-                    <option value="OTHER">Other (अन्य)</option>
+                    {(editingItem.itemType === 'MATERIAL'
+                      ? [
+                          ['BOTTOM', 'Bottom (पेंदा)'],
+                          ['FOLDING', 'Inner Folding (फोल्डिंग)'],
+                          ['PATTI', 'Patti (पट्टी)'],
+                          ['BOARD', 'Board (बोर्ड)'],
+                          ['PAPER', 'Paper (कागज़)'],
+                          ['GLUE', 'Glue / Adhesive (गोंद)'],
+                          ['FILM', 'Lamination Film (फिल्म)'],
+                          ['FOIL', 'Stamping Foil (फॉइल)'],
+                          ['RIBBON', 'Ribbon (फीता)'],
+                          ['ACCESSORIES', 'Accessories (सामग्री)'],
+                          ['SWEET_BOX', 'Sweet Box Packaging (डिब्बा सामग्री)'],
+                          ['OTHER', 'Other (अन्य)'],
+                        ]
+                      : [
+                          ['SWEET_BOX', 'Sweet Box (तैयार डिब्बा)'],
+                          ['KAJU_KATLI', 'Kaju Katli Box'],
+                          ['MITHAI_MIX', 'Mithai Mix Box'],
+                          ['LADOO', 'Ladoo Box'],
+                          ['DRY_FRUIT', 'Dry Fruit Box'],
+                          ['WEDDING_GIFT', 'Wedding Gift Box'],
+                          ['FANCY_RIGID', 'Fancy Rigid Box'],
+                          ['WINDOW_BOX', 'Window Box'],
+                          ['OTHER', 'Other (अन्य)'],
+                        ]
+                    ).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
                   </select>
                 </div>
 
@@ -848,18 +933,21 @@ export const ProductMasterView: React.FC = () => {
                   </select>
                 </div>
 
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
-                    Size / Model (साइज)
-                  </label>
-                  <input
-                    type="text"
-                    value={editingItem.size}
-                    onChange={(e) => setEditingItem({ ...editingItem, size: e.target.value })}
-                    placeholder="e.g. 1 KG / 500g"
-                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-medium"
-                  />
-                </div>
+                {editingItem.itemType === 'PRODUCT' && (
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
+                      Size / Model (साइज) *
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={editingItem.size}
+                      onChange={(e) => setEditingItem({ ...editingItem, size: e.target.value })}
+                      placeholder="e.g. 1 KG / 500g"
+                      className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-medium"
+                    />
+                  </div>
+                )}
               </div>
 
               {/* Purchase Rate & Selling Rate */}
@@ -992,8 +1080,59 @@ export const ProductMasterView: React.FC = () => {
                 </div>
               </div>
 
+              {isTypeChange && conversionImpact && (
+                <div className="rounded-2xl border border-amber-300 bg-amber-50 p-4 space-y-3" role="alert">
+                  <div className="flex items-start gap-2.5">
+                    <AlertTriangle className="w-5 h-5 text-amber-700 shrink-0 mt-0.5" />
+                    <div>
+                      <h4 className="text-sm font-black text-amber-950">Confirm item type change / प्रकार बदलने की पुष्टि करें</h4>
+                      <p className="text-xs text-amber-900 mt-1 leading-relaxed">
+                        This moves the same master ID from {originalItemType === 'MATERIAL' ? 'Raw Material' : 'Ready Sweet Box'} to {editingItem.itemType === 'MATERIAL' ? 'Raw Material' : 'Ready Sweet Box'}. Current stock ({formatIndianNumber(Number(editingItem.currentStock))} {editingItem.unit}) stays unchanged and no new stock entry is created.
+                      </p>
+                    </div>
+                  </div>
+
+                  {conversionImpact.totalReferences > 0 ? (
+                    <div className="rounded-xl bg-white/70 border border-amber-200 p-3">
+                      <div className="text-[11px] font-black text-amber-950 uppercase tracking-wide">Existing references preserved</div>
+                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-x-3 gap-y-1 mt-2 text-[11px] font-semibold text-amber-900">
+                        <span>Purchase bills: {conversionImpact.purchases}</span>
+                        <span>BOM recipes: {conversionImpact.bomRecipes}</span>
+                        <span>Product links: {conversionImpact.productComponentLinks}</span>
+                        <span>Production batches: {conversionImpact.productionBatches}</span>
+                        <span>Sales bills: {conversionImpact.sales}</span>
+                        <span>Stock ledger entries: {conversionImpact.stockLedgerEntries}</span>
+                      </div>
+                      <p className="text-[11px] text-amber-900 mt-2 leading-relaxed">
+                        These records keep the same item ID and are not deleted, moved, duplicated, or recalculated. Only future purchase, sales, stock and production selection lists follow the new type.
+                      </p>
+                    </div>
+                  ) : (
+                    <p className="text-[11px] font-semibold text-amber-900">No linked transactions or recipes were found. Stock and master details will still be preserved.</p>
+                  )}
+
+                  <label className="flex items-start gap-2.5 cursor-pointer rounded-xl bg-white/70 border border-amber-200 p-3">
+                    <input
+                      type="checkbox"
+                      checked={typeChangeConfirmed}
+                      onChange={(e) => setTypeChangeConfirmed(e.target.checked)}
+                      className="w-5 h-5 mt-0.5 shrink-0 rounded border-amber-400 text-amber-700 focus:ring-amber-500"
+                    />
+                    <span className="text-xs font-bold text-amber-950 leading-relaxed">
+                      I understand the impact and confirm this type change. / मैं प्रभाव समझता/समझती हूँ और यह बदलाव करना चाहता/चाहती हूँ।
+                    </span>
+                  </label>
+                </div>
+              )}
+
+              {saveError && (
+                <div className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-800" role="alert">
+                  {saveError}
+                </div>
+              )}
+
               {/* Modal Footer */}
-              <div className="flex gap-3 pt-4 border-t border-slate-100">
+              <div className="flex flex-col sm:flex-row gap-3 pt-4 border-t border-slate-100">
                 <button
                   type="button"
                   onClick={() => setShowModal(false)}
@@ -1003,8 +1142,8 @@ export const ProductMasterView: React.FC = () => {
                 </button>
                 <button
                   type="submit"
-                  disabled={submitting}
-                  className="flex-1 py-3 rounded-xl bg-emerald-800 hover:bg-emerald-900 text-white font-bold text-xs shadow-md transition-all cursor-pointer disabled:opacity-50"
+                  disabled={submitting || (isTypeChange && !typeChangeConfirmed)}
+                  className="flex-1 py-3 rounded-xl bg-emerald-800 hover:bg-emerald-900 text-white font-bold text-xs shadow-md transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   {submitting ? 'Saving Master...' : 'Save Master Record / सुरक्षित करें'}
                 </button>
