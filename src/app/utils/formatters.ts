@@ -5,7 +5,7 @@ export function formatINR(amount: number | undefined | null): string {
   return new Intl.NumberFormat('en-IN', {
     style: 'currency',
     currency: 'INR',
-    maximumFractionDigits: amount % 1 === 0 ? 0 : 2,
+    maximumFractionDigits: amount % 1 === 0 ? 0 : 3,
   }).format(amount);
 }
 
@@ -13,7 +13,7 @@ export function formatINR(amount: number | undefined | null): string {
 export function formatIndianNumber(qty: number | undefined | null): string {
   if (qty === undefined || qty === null || isNaN(qty)) return '0';
   return new Intl.NumberFormat('en-IN', {
-    maximumFractionDigits: qty % 1 === 0 ? 0 : 2,
+    maximumFractionDigits: qty % 1 === 0 ? 0 : 3,
   }).format(qty);
 }
 

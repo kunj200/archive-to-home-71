@@ -178,7 +178,7 @@ export const ReadyBoxStockView: React.FC = () => {
         (patMat?.avgRate || patMat?.ratePerPiece || 0.45) +
         2.5; // Labour
 
-      const effectiveEstCost = Number(estCost) > 0 ? Number(estCost) : Math.round(calculatedEstCost * 100) / 100;
+      const effectiveEstCost = Number(estCost) > 0 ? Number(estCost) : Math.round(calculatedEstCost * 1000) / 1000;
 
       const payload = {
         name: name.trim(),
@@ -781,7 +781,7 @@ export const ReadyBoxStockView: React.FC = () => {
                   </label>
                   <input
                     type="number"
-                    step="0.1"
+                    step="any"
                     min="1"
                     required
                     value={salePrice}
@@ -796,7 +796,7 @@ export const ReadyBoxStockView: React.FC = () => {
                   </label>
                   <input
                     type="number"
-                    step="0.1"
+                    step="any"
                     min="0"
                     value={estCost}
                     onChange={(e) => setEstCost(e.target.value === '' ? '' : Number(e.target.value))}

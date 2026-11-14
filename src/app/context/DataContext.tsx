@@ -503,7 +503,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (materialId) {
         const matUpdate: Record<string, any> = {
           currentStock: increment(stockIncrement),
-          avgRate: Math.round(updatedAvgRate * 100) / 100,
+          avgRate: Math.round(updatedAvgRate * 1000) / 1000,
           updatedAt: new Date().toISOString(),
         };
 

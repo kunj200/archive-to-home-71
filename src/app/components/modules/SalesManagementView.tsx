@@ -614,8 +614,8 @@ export const SalesManagementView: React.FC = () => {
                         <span className="text-xs text-slate-400">@ ₹</span>
                         <input
                           type="number"
-                          step="0.1"
-                          min="0.1"
+                          step="any"
+                          min="0"
                           required
                           value={item.rate}
                           onChange={(e) => handleItemChange(idx, 'rate', e.target.value)}
