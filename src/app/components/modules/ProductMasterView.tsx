@@ -929,18 +929,21 @@ export const ProductMasterView: React.FC = () => {
                   </select>
                 </div>
 
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
-                    Size / Model (साइज)
-                  </label>
-                  <input
-                    type="text"
-                    value={editingItem.size}
-                    onChange={(e) => setEditingItem({ ...editingItem, size: e.target.value })}
-                    placeholder="e.g. 1 KG / 500g"
-                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-medium"
-                  />
-                </div>
+                {editingItem.itemType === 'PRODUCT' && (
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
+                      Size / Model (साइज) *
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={editingItem.size}
+                      onChange={(e) => setEditingItem({ ...editingItem, size: e.target.value })}
+                      placeholder="e.g. 1 KG / 500g"
+                      className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-medium"
+                    />
+                  </div>
+                )}
               </div>
 
               {/* Purchase Rate & Selling Rate */}
