@@ -277,6 +277,7 @@ export interface ProductionBatch {
   bomId?: string;
   karigarId?: string;
   karigarName?: string;
+  labourRatePerUnit?: number; // product/BOM rate frozen when this batch was saved
   totalLabourCost: number;
   totalMaterialCost: number;
   unitCost: number; // per box
@@ -429,6 +430,7 @@ export interface StockLedger {
   unit: string;
   balanceAfter: number;
   referenceNo?: string;
+  productionBatchId?: string; // stable source batch for production and reversal movements
   notes?: string;
   createdAt: string;
 }

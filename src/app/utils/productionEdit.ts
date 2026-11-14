@@ -33,6 +33,59 @@ export function toStockUnits(lines: ConsumptionLine[], materials: ConsumptionMat
   return out;
 }
 
+export interface ProductionStockLedger {
+  id: string;
+  itemType: 'MATERIAL' | 'BOX';
+  itemId: string;
+  date: string;
+  type: 'IN' | 'OUT' | 'ADJUSTMENT';
+  quantity: number;
+  referenceNo?: string;
+  productionBatchId?: string;
+  notes?: string;
+}
+
+export interface ProductionLedgerBatch {
+  id: string;
+  batchNumber: string;
+  date: string;
+  productId: string;
+}
+
+const isBatchEntry = (ledger: ProductionStockLedger, batch: ProductionLedgerBatch) =>
+  ledger.productionBatchId === batch.id ||
+  (!ledger.productionBatchId && ledger.referenceNo === batch.batchNumber && ledger.date === batch.date);
+
+/** Original material OUT entries only; deletion reversals are deliberately excluded. */
+export function findProductionMaterialLedger<T extends ProductionStockLedger>(ledgers: T[], batch: ProductionLedgerBatch): T[] {
+  return ledgers.filter((ledger) =>
+    isBatchEntry(ledger, batch) && ledger.type === 'OUT' &&
+    (ledger.notes || '').startsWith(`Consumed in batch ${batch.batchNumber}`)
+  );
+}
+
+export function findProductionBoxLedger<T extends ProductionStockLedger>(ledgers: T[], batch: ProductionLedgerBatch): T[] {
+  return ledgers.filter((ledger) =>
+    isBatchEntry(ledger, batch) && ledger.itemType === 'BOX' && ledger.type === 'IN' &&
+    ledger.itemId === batch.productId && (ledger.notes || '').startsWith('Production Batch')
+  );
+}
+
+/** Prefer exact stock-unit ledger quantities; older batches fall back to their saved recipe lines. */
+export function originalProductionConsumption(
+  batch: ProductionLedgerBatch & { materialsConsumed?: ConsumptionLine[] },
+  ledgers: ProductionStockLedger[],
+  materials: ConsumptionMaterial[],
+): Map<string, number> {
+  const entries = findProductionMaterialLedger(ledgers, batch);
+  if (entries.length === 0) return toStockUnits(batch.materialsConsumed || [], materials);
+  const consumed = new Map<string, number>();
+  for (const entry of entries) {
+    consumed.set(entry.itemId, Math.round(((consumed.get(entry.itemId) || 0) + entry.quantity) * 1000) / 1000);
+  }
+  return consumed;
+}
+
 export interface Shortage { materialId: string; name: string; available: number; required: number; shortBy: number; unit: string }
 
 /**

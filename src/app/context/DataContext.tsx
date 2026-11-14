@@ -39,7 +39,14 @@ import {
 } from '../types';
 import { getTodayDate } from '../utils/formatters';
 import { calculateMaterialStockValue, calculatePurchaseCostState } from '../utils/inventoryCalculations';
-import { planConsumptionEdit, planFinishedStockEdit, toStockUnits } from '../utils/productionEdit';
+import {
+  findProductionBoxLedger,
+  findProductionMaterialLedger,
+  originalProductionConsumption,
+  planConsumptionEdit,
+  planFinishedStockEdit,
+  toStockUnits,
+} from '../utils/productionEdit';
 import {
   moveMasterItemBetweenCollections,
   type MasterItemEditValues,
@@ -179,6 +186,7 @@ interface DataContextType {
     id: string,
     data: Omit<ProductionBatch, 'id' | 'userId' | 'createdAt'> & { allowNegativeStock?: boolean }
   ) => Promise<void>;
+  deleteProductionBatch: (id: string) => Promise<void>;
 
   // Sales Actions
   recordSale: (data: Omit<Sale, 'id' | 'userId' | 'createdAt'>) => Promise<string>;
@@ -1860,6 +1868,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
         unit: 'PCS',
         balanceAfter: newBoxStock,
         referenceNo: data.batchNumber,
+        productionBatchId: batchId,
         notes: `Production Batch completed by ${data.karigarName || 'Team'}`,
         createdAt: new Date().toISOString(),
       };
@@ -1955,6 +1964,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
               unit: 'KG',
               balanceAfter: newMatStock,
               referenceNo: data.batchNumber,
+              productionBatchId: batchId,
               notes: `Consumed in batch ${data.batchNumber}: ${kgToDeduct} KG (≈ ${item.quantity} PCS @ ${mat.piecesPerKg} pcs/kg for ${data.quantityProduced} ${prod?.name || 'Boxes'})`,
               createdAt: new Date().toISOString(),
             };
@@ -1981,6 +1991,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
               unit: item.unit,
               balanceAfter: newMatStock,
               referenceNo: data.batchNumber,
+              productionBatchId: batchId,
               notes: `Consumed in batch ${data.batchNumber} (${data.quantityProduced} ${prod?.name || 'Boxes'})`,
               createdAt: new Date().toISOString(),
             };
@@ -2017,17 +2028,10 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
     }
 
-    // Original movements written when this batch was recorded.
-    const isBatchEntry = (l: StockLedger) => l.referenceNo === old.batchNumber && l.date === old.date;
-    // Component entries may be MATERIAL or BOX after a master type conversion.
-    const oldMatLedger = stockLedger.filter((l) => isBatchEntry(l) && l.type === 'OUT' && (l.notes || '').startsWith(`Consumed in batch ${old.batchNumber}`));
-    const oldBoxLedger = stockLedger.filter((l) => isBatchEntry(l) && l.itemType === 'BOX' && l.type === 'IN' && l.itemId === old.productId && (l.notes || '').startsWith('Production Batch'));
-    let oldConsumed = new Map<string, number>();
-    if (oldMatLedger.length > 0) {
-      for (const l of oldMatLedger) oldConsumed.set(l.itemId, Math.round(((oldConsumed.get(l.itemId) || 0) + l.quantity) * 1000) / 1000);
-    } else {
-      oldConsumed = toStockUnits(old.materialsConsumed || [], inventoryItems as any);
-    }
+    // Stable batch IDs disambiguate movements; legacy entries use their original references.
+    const oldMatLedger = findProductionMaterialLedger(stockLedger, old);
+    const oldBoxLedger = findProductionBoxLedger(stockLedger, old);
+    const oldConsumed = originalProductionConsumption(old, stockLedger, inventoryItems as any);
     const newConsumed = toStockUnits(newLines, inventoryItems as any);
     const matPlan = planConsumptionEdit(oldConsumed, newConsumed, inventoryItems as any);
     const boxPlan = planFinishedStockEdit(old.productId, old.quantityProduced, fields.productId, fields.quantityProduced, products as any);
@@ -2067,7 +2071,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       batch.set(doc(db, 'stock_ledger', boxLedgerId), {
         id: boxLedgerId, userId: user.uid, itemType: 'BOX', itemId: fields.productId, itemName: fields.productName,
         date: fields.date, type: 'IN', quantity: fields.quantityProduced, unit: 'PCS', balanceAfter: boxAfter,
-        referenceNo: fields.batchNumber, notes: `Production Batch completed by ${fields.karigarName || 'Team'} (edited)`,
+        referenceNo: fields.batchNumber, productionBatchId: id, notes: `Production Batch completed by ${fields.karigarName || 'Team'} (edited)`,
         createdAt: oldBoxLedger[0]?.createdAt || now,
       } as StockLedger);
       for (const [matId, qty] of newConsumed) {
@@ -2083,6 +2087,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
           id: ledgerId, userId: user.uid, itemType: componentItemType, itemId: matId, itemName: line?.materialName || mat?.name || 'Material',
           date: fields.date, type: 'OUT', quantity: qty, unit: isPatti ? 'KG' : (line?.unit || mat?.unit || 'PCS'), balanceAfter: Math.max(0, after),
           referenceNo: fields.batchNumber,
+          productionBatchId: id,
           notes: isPatti
             ? `Consumed in batch ${fields.batchNumber}: ${qty} KG (≈ ${line?.quantity} PCS @ ${mat?.piecesPerKg} pcs/kg for ${fields.quantityProduced} ${newProd?.name || 'Boxes'}) (edited)`
             : `Consumed in batch ${fields.batchNumber} (${fields.quantityProduced} ${newProd?.name || 'Boxes'}) (edited)`,
@@ -2096,6 +2101,105 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       throw err;
     } finally {
       productionEditsInFlight.current.delete(id);
+    }
+  };
+
+  const productionDeletionsInFlight = useRef(new Set<string>());
+  const deleteProductionBatch = async (id: string) => {
+    if (!user) throw new Error('User not authenticated');
+    if (productionDeletionsInFlight.current.has(id)) return;
+    const old = productionBatches.find((batch) => batch.id === id);
+    if (!old) throw new Error('Production batch not found');
+    const finishedProduct = products.find((product) => product.id === old.productId);
+    if (!finishedProduct) throw new Error(`Finished product not found for batch ${old.batchNumber}`);
+
+    // Aggregate finished stock is the reliable guard because historical sales are not batch-linked.
+    const boxPlan = planFinishedStockEdit(old.productId, old.quantityProduced, old.productId, 0, products as any);
+    if (boxPlan.shortages.length > 0) {
+      const shortage = boxPlan.shortages[0];
+      throw new Error(
+        `Cannot delete batch ${old.batchNumber}: ${shortage.shortBy} PCS of its ${old.quantityProduced} PCS output are unavailable ` +
+        `(already sold, consumed, or adjusted). Current finished stock is ${shortage.available} PCS. ` +
+        `Restore at least ${shortage.shortBy} PCS before deleting; no records or stock were changed.`
+      );
+    }
+
+    const oldMatLedger = findProductionMaterialLedger(stockLedger, old);
+    const oldConsumed = originalProductionConsumption(old, stockLedger, inventoryItems as any);
+    const now = new Date().toISOString();
+    const reversalDate = getTodayDate();
+    productionDeletionsInFlight.current.add(id);
+
+    try {
+      const batch = writeBatch(db);
+      // This required update locks the source batch and makes a concurrent second delete fail,
+      // rolling back its entire RPC instead of reversing stock twice.
+      batch.update(doc(db, 'production_batches', id), { deletionInProgressAt: now, updatedAt: now });
+
+      for (const [materialId, quantity] of oldConsumed) {
+        if (!(quantity > 0)) continue;
+        const material = inventoryItems.find((item) => item.id === materialId);
+        if (!material) throw new Error(`Original recipe component not found: ${materialId}`);
+        const collectionName = getInventoryCollection(materialId);
+        const originalEntry = oldMatLedger.find((entry) => entry.itemId === materialId);
+        const originalLine = (old.materialsConsumed || []).find((line) => line.materialId === materialId);
+        const isPatti = material.isPatti || material.category === 'PATTI' || originalLine?.role === 'PATTI';
+        const balanceAfter = Math.round(((material.currentStock || 0) + quantity) * 1000) / 1000;
+
+        batch.update(doc(db, collectionName, materialId), {
+          currentStock: increment(quantity),
+          updatedAt: now,
+        });
+        const ledgerId = createId();
+        batch.set(doc(db, 'stock_ledger', ledgerId), {
+          id: ledgerId,
+          userId: user.uid,
+          itemType: collectionName === 'materials' ? 'MATERIAL' : 'BOX',
+          itemId: materialId,
+          itemName: material.name,
+          date: reversalDate,
+          type: 'IN',
+          quantity,
+          unit: originalEntry?.unit || (isPatti ? 'KG' : material.unit || 'PCS'),
+          balanceAfter,
+          referenceNo: old.batchNumber,
+          productionBatchId: id,
+          notes: `Restored from deleted batch ${old.batchNumber}: ${quantity} ${originalEntry?.unit || (isPatti ? 'KG' : material.unit || 'PCS')}`,
+          createdAt: now,
+        } as StockLedger);
+      }
+
+      const finishedAfter = (finishedProduct.currentStock || 0) - old.quantityProduced;
+      batch.update(doc(db, 'products', old.productId), {
+        currentStock: increment(-old.quantityProduced),
+        updatedAt: now,
+      });
+      const boxLedgerId = createId();
+      batch.set(doc(db, 'stock_ledger', boxLedgerId), {
+        id: boxLedgerId,
+        userId: user.uid,
+        itemType: 'BOX',
+        itemId: old.productId,
+        itemName: old.productName,
+        date: reversalDate,
+        type: 'OUT',
+        quantity: old.quantityProduced,
+        unit: 'PCS',
+        balanceAfter: finishedAfter,
+        referenceNo: old.batchNumber,
+        productionBatchId: id,
+        notes: `Deleted production batch ${old.batchNumber}: reversed ${old.quantityProduced} PCS finished output`,
+        createdAt: now,
+      } as StockLedger);
+
+      // Original ledger entries remain as an audit trail; the new entries net them to zero.
+      batch.delete(doc(db, 'production_batches', id));
+      await batch.commit();
+    } catch (err) {
+      handleFirestoreError(err, OperationType.DELETE, `production_batches/${id}`);
+      throw err;
+    } finally {
+      productionDeletionsInFlight.current.delete(id);
     }
   };
 
@@ -2669,6 +2773,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
         recordProductionBatch,
         updateProductionBatch,
+        deleteProductionBatch,
         recordSale,
 
         addCustomer,

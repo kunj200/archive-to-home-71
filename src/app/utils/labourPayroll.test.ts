@@ -71,4 +71,17 @@ describe('worker-wise labour payable', () => {
     );
     expect(report.workers[0]).toMatchObject({ wagePaymentsPaid: 0, advancesPaid: 0, remainingPayable: 100 });
   });
+
+  it('recalculates payable after edit and deletion while preserving actual payments and advances', () => {
+    const workers = [worker('w-1', 'Amit')];
+    const original = batch('b-1', 1000, 1000, 'w-1', 'Amit');
+    const payments = [wage('pay-1', 'w-1', 'WAGE_PAYMENT', 200), wage('adv-1', 'w-1', 'ADVANCE', 100)];
+    expect(calculateLabourPayroll(workers, [original], payments).workers[0]).toMatchObject({ labourEarned: 1000, remainingPayable: 700, creditBalance: 0 });
+
+    const edited = { ...original, quantityProduced: 400, totalLabourCost: 400 };
+    expect(calculateLabourPayroll(workers, [edited], payments).workers[0]).toMatchObject({ labourEarned: 400, remainingPayable: 100, creditBalance: 0 });
+
+    const deleted = calculateLabourPayroll(workers, [], payments);
+    expect(deleted.workers[0]).toMatchObject({ labourEarned: 0, wagePaymentsPaid: 200, advancesPaid: 100, remainingPayable: 0, creditBalance: 300 });
+  });
 });

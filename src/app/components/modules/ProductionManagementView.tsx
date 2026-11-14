@@ -4,7 +4,8 @@ import { useData } from '../../context/DataContext';
 import { formatINR, formatIndianNumber, formatDate, getTodayDate } from '../../utils/formatters';
 import { ProductionBatch } from '../../types';
 import { getActiveProductionWorkers, getSavedProductionWorkerId, getSelectedProductionWorker } from '../../utils/productionWorkers';
-import { Factory, Plus, Search, Calendar, CheckCircle2, AlertCircle, AlertTriangle, ArrowRight, User, Edit2 } from 'lucide-react';
+import { calculateProductionLabour, resolveProductionLabourRate } from '../../utils/productionLabour';
+import { Factory, Plus, Search, Calendar, CheckCircle2, AlertCircle, AlertTriangle, ArrowRight, User, Edit2, Trash2 } from 'lucide-react';
 
 export const ProductionManagementView: React.FC = () => {
   const {
@@ -16,6 +17,7 @@ export const ProductionManagementView: React.FC = () => {
     workers,
     recordProductionBatch,
     updateProductionBatch,
+    deleteProductionBatch,
     stockLedger,
   } = useData();
   const [editingBatch, setEditingBatch] = useState<ProductionBatch | null>(null);
@@ -25,6 +27,9 @@ export const ProductionManagementView: React.FC = () => {
   const [search, setSearch] = useState('');
   const [showAddModal, setShowAddModal] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [deletingBatch, setDeletingBatch] = useState<ProductionBatch | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
 
   // Form State
   const [productId, setProductId] = useState('');
@@ -215,20 +220,9 @@ export const ProductionManagementView: React.FC = () => {
     (sum, item) => sum + item.quantity * item.unitCost,
     0
   );
-  // Labour rate per box: 2 KG = ₹1.00, 1 KG = ₹1.00, 1/2 KG = ₹1.00, 1/4 KG = ₹0.40
-  const getLabourRate = () => {
-    if (linkedBOM?.labourCostPerUnit !== undefined && linkedBOM.labourCostPerUnit > 0) {
-      return linkedBOM.labourCostPerUnit;
-    }
-    const size = (selectedProduct?.size || '').toLowerCase();
-    const name = (selectedProduct?.name || '').toLowerCase();
-    if (size.includes('1/4') || name.includes('1/4') || size.includes('250') || name.includes('250')) {
-      return 0.40;
-    }
-    return 1.00;
-  };
-  const labourRatePerUnit = getLabourRate();
-  const totalLabourCost = labourRatePerUnit * qty;
+  // Product/BOM labour is authoritative; worker profile rates are never added.
+  const labourRatePerUnit = resolveProductionLabourRate(selectedProduct, linkedBOM, editingBatch);
+  const totalLabourCost = calculateProductionLabour(labourRatePerUnit, qty);
   const totalBatchCost = totalMaterialCost + totalLabourCost;
   const unitCost = qty > 0 ? Math.round((totalBatchCost / qty) * 100) / 100 : 0;
 
@@ -314,6 +308,7 @@ export const ProductionManagementView: React.FC = () => {
         bomId: linkedBOM?.id,
         karigarId: selectedWorker.id,
         karigarName: selectedWorker.name,
+        labourRatePerUnit,
         totalLabourCost,
         totalMaterialCost,
         unitCost,
@@ -334,6 +329,20 @@ export const ProductionManagementView: React.FC = () => {
       console.error(err);
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!deletingBatch || deleting) return;
+    setDeleting(true);
+    setDeleteError('');
+    try {
+      await deleteProductionBatch(deletingBatch.id);
+      setDeletingBatch(null);
+    } catch (error: any) {
+      setDeleteError(error?.message || 'Batch could not be deleted. No records were changed.');
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -452,7 +461,7 @@ export const ProductionManagementView: React.FC = () => {
               </div>
 
               {/* Stats */}
-              <div className="flex items-center gap-4 bg-slate-50 p-3 rounded-2xl border border-slate-100 shrink-0">
+              <div className="flex flex-wrap items-center gap-3 sm:gap-4 bg-slate-50 p-3 rounded-2xl border border-slate-100 shrink-0">
                 <div>
                   <div className="text-[10px] text-slate-500 uppercase font-bold">Manufactured</div>
                   <div className="text-base font-black text-emerald-800">
@@ -460,7 +469,7 @@ export const ProductionManagementView: React.FC = () => {
                   </div>
                 </div>
 
-                <div className="h-8 w-px bg-slate-200" />
+                <div className="hidden sm:block h-8 w-px bg-slate-200" />
 
                 <div>
                   <div className="text-[10px] text-slate-500 uppercase font-bold">Unit Cost</div>
@@ -469,7 +478,7 @@ export const ProductionManagementView: React.FC = () => {
                   </div>
                 </div>
 
-                <div className="h-8 w-px bg-slate-200" />
+                <div className="hidden sm:block h-8 w-px bg-slate-200" />
 
                 <div>
                   <div className="text-[10px] text-slate-500 uppercase font-bold">Total Batch Cost</div>
@@ -478,14 +487,24 @@ export const ProductionManagementView: React.FC = () => {
                   </div>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={() => handleOpenEdit(batch)}
-                  aria-label={`Edit batch ${batch.batchNumber}`}
-                  className="ml-1 w-8 h-8 rounded-xl bg-white border border-slate-200 text-slate-600 hover:text-emerald-800 hover:border-emerald-300 flex items-center justify-center cursor-pointer shrink-0"
-                >
-                  <Edit2 className="w-3.5 h-3.5" />
-                </button>
+                <div className="flex items-center gap-2 ml-auto">
+                  <button
+                    type="button"
+                    onClick={() => handleOpenEdit(batch)}
+                    aria-label={`Edit batch ${batch.batchNumber}`}
+                    className="w-9 h-9 rounded-xl bg-white border border-slate-200 text-slate-600 hover:text-emerald-800 hover:border-emerald-300 flex items-center justify-center cursor-pointer shrink-0"
+                  >
+                    <Edit2 className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => { setDeletingBatch(batch); setDeleteError(''); }}
+                    aria-label={`Delete batch ${batch.batchNumber}`}
+                    className="w-9 h-9 rounded-xl bg-white border border-rose-200 text-rose-600 hover:bg-rose-50 hover:border-rose-300 flex items-center justify-center cursor-pointer shrink-0"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
               </div>
             </div>
           ))}
@@ -790,6 +809,10 @@ export const ProductionManagementView: React.FC = () => {
                   <span className="font-extrabold text-emerald-900">+{qty} Boxes</span>
                 </div>
                 <div className="flex justify-between text-slate-700">
+                  <span>Product Labour ({formatINR(labourRatePerUnit)} × {qty} boxes):</span>
+                  <span className="font-bold">{formatINR(totalLabourCost)}</span>
+                </div>
+                <div className="flex justify-between text-slate-700">
                   <span>Estimated Total Batch Cost:</span>
                   <span className="font-bold">{formatINR(totalBatchCost)}</span>
                 </div>
@@ -843,6 +866,69 @@ export const ProductionManagementView: React.FC = () => {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Explicit deletion confirmation and stock-safety feedback */}
+      {deletingBatch && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4">
+          <div
+            className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs"
+            onClick={() => !deleting && setDeletingBatch(null)}
+          />
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="delete-batch-title"
+            className="relative z-10 w-full max-w-md max-h-[90vh] overflow-y-auto rounded-3xl border border-rose-100 bg-white p-5 sm:p-6 shadow-2xl"
+          >
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-2xl bg-rose-100 text-rose-700 flex items-center justify-center shrink-0">
+                <Trash2 className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 id="delete-batch-title" className="text-lg font-extrabold text-slate-900">Delete Production Batch?</h3>
+                <p className="mt-1 text-xs leading-relaxed text-slate-500">This removes the batch and reverses its stock movements. Wage payments and advances remain unchanged.</p>
+              </div>
+            </div>
+
+            <dl className="mt-5 space-y-2 rounded-2xl border border-slate-200 bg-slate-50 p-4 text-xs">
+              <div className="flex justify-between gap-4"><dt className="text-slate-500">Batch Number</dt><dd className="font-mono font-bold text-slate-900 text-right">{deletingBatch.batchNumber}</dd></div>
+              <div className="flex justify-between gap-4"><dt className="text-slate-500">Product</dt><dd className="font-bold text-slate-900 text-right">{deletingBatch.productName}</dd></div>
+              <div className="flex justify-between gap-4"><dt className="text-slate-500">Production Date</dt><dd className="font-bold text-slate-900 text-right">{formatDate(deletingBatch.date)}</dd></div>
+              <div className="flex justify-between gap-4"><dt className="text-slate-500">Quantity</dt><dd className="font-bold text-slate-900 text-right">{formatIndianNumber(deletingBatch.quantityProduced)} PCS</dd></div>
+              <div className="flex justify-between gap-4"><dt className="text-slate-500">Labour Reversed</dt><dd className="font-bold text-slate-900 text-right">{formatINR(deletingBatch.totalLabourCost || 0)}</dd></div>
+            </dl>
+
+            <p className="mt-4 text-[11px] leading-relaxed text-amber-800 rounded-xl bg-amber-50 border border-amber-200 p-3">
+              Bottom, Folding and Patti consumption will be restored, and {formatIndianNumber(deletingBatch.quantityProduced)} finished boxes will be removed. Deletion is blocked if that finished quantity is no longer available.
+            </p>
+
+            {deleteError && (
+              <div role="alert" className="mt-4 rounded-xl border border-rose-300 bg-rose-50 p-3 text-xs font-semibold leading-relaxed text-rose-800">
+                {deleteError}
+              </div>
+            )}
+
+            <div className="mt-5 flex flex-col-reverse sm:flex-row gap-3">
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={() => setDeletingBatch(null)}
+                className="flex-1 py-3 rounded-xl border border-slate-300 text-slate-700 font-bold text-xs hover:bg-slate-50 disabled:opacity-50 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={handleConfirmDelete}
+                className="flex-1 py-3 rounded-xl bg-rose-700 hover:bg-rose-800 text-white font-bold text-xs disabled:opacity-50 cursor-pointer"
+              >
+                {deleting ? 'Deleting & Reversing Stock...' : 'Delete Batch & Reverse Stock'}
+              </button>
+            </div>
           </div>
         </div>
       )}
