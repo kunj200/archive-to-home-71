@@ -560,6 +560,8 @@ export const LabourWagesView: React.FC = () => {
                   Worker / कारीगर *
                 </label>
                 <select
+                  id="wage-worker"
+                  aria-label="Worker / कारीगर"
                   required
                   disabled={payLabourOnly}
                   value={selectedWorkerForWage?.id || ''}
@@ -584,6 +586,7 @@ export const LabourWagesView: React.FC = () => {
                     Entry Type / प्रकार
                   </label>
                   <select
+                    aria-label="Entry Type / प्रकार"
                     disabled={payLabourOnly}
                     value={recordType}
                     onChange={(e) => setRecordType(e.target.value as WageRecord['type'])}
@@ -600,6 +603,7 @@ export const LabourWagesView: React.FC = () => {
                     Date / तारीख
                   </label>
                   <input
+                    aria-label="Date / तारीख"
                     type="date"
                     required
                     value={wageDate}
@@ -615,6 +619,7 @@ export const LabourWagesView: React.FC = () => {
                     Payment Mode / भुगतान का तरीका *
                   </label>
                   <select
+                    aria-label="Payment Mode / भुगतान का तरीका"
                     required
                     value={paymentMode}
                     onChange={(e) => setPaymentMode(e.target.value as PaymentMethod)}
@@ -632,6 +637,7 @@ export const LabourWagesView: React.FC = () => {
                     Payment Status / स्थिति
                   </label>
                   <select
+                    aria-label="Payment Status / स्थिति"
                     disabled={payLabourOnly}
                     value={payLabourOnly ? 'PAID' : wageStatus}
                     onChange={(e) => setWageStatus(e.target.value as WageRecord['status'])}
@@ -648,6 +654,7 @@ export const LabourWagesView: React.FC = () => {
                   {payLabourOnly ? 'Labour Payment Amount / मजदूरी राशि (₹) *' : 'Amount / राशि (₹) *'}
                 </label>
                 <input
+                  aria-label={payLabourOnly ? 'Labour Payment Amount / मजदूरी राशि' : 'Amount / राशि'}
                   type="number"
                   min="0.001"
                   step="any"
@@ -665,6 +672,7 @@ export const LabourWagesView: React.FC = () => {
                   Remarks / टिप्पणी
                 </label>
                 <input
+                  aria-label="Remarks / टिप्पणी"
                   type="text"
                   value={remarks}
                   onChange={(e) => setRemarks(e.target.value)}
