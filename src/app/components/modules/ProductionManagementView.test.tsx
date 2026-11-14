@@ -55,7 +55,7 @@ describe('ProductionManagementView worker dropdown', () => {
     fireEvent.click(screen.getByRole('button', { name: /Confirm Production/ }));
 
     await waitFor(() => expect(recordProductionBatch).toHaveBeenCalledTimes(1));
-    expect(recordProductionBatch.mock.calls[0][0]).toMatchObject({
+    expect(recordProductionBatch.mock.calls[0]?.[0]).toMatchObject({
       karigarId: 'worker-2',
       karigarName: 'Zoya Khan',
     });
@@ -75,13 +75,13 @@ describe('ProductionManagementView worker dropdown', () => {
 
     const select = screen.getByLabelText(/Karigar \/ Supervisor/) as HTMLSelectElement;
     expect(select.value).toBe('worker-2');
-    expect(select.selectedOptions[0].textContent).toBe('Zoya Khan');
+    expect(select.selectedOptions[0]?.textContent).toBe('Zoya Khan');
 
     fireEvent.change(select, { target: { value: 'worker-1' } });
     fireEvent.click(screen.getByRole('button', { name: /Save Batch Changes/ }));
     await waitFor(() => expect(updateProductionBatch).toHaveBeenCalledTimes(1));
-    expect(updateProductionBatch.mock.calls[0][0]).toBe('batch-1');
-    expect(updateProductionBatch.mock.calls[0][1]).toMatchObject({ karigarId: 'worker-1', karigarName: 'Amit Kumar' });
+    expect(updateProductionBatch.mock.calls[0]?.[0]).toBe('batch-1');
+    expect(updateProductionBatch.mock.calls[0]?.[1]).toMatchObject({ karigarId: 'worker-1', karigarName: 'Amit Kumar' });
     expect(recordProductionBatch).not.toHaveBeenCalled();
   });
 

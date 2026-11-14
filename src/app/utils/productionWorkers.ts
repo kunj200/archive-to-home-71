@@ -28,5 +28,5 @@ export function getSavedProductionWorkerId(
   if (!savedName) return '';
 
   const matches = workers.filter((worker) => worker.name.trim().toLocaleLowerCase() === savedName);
-  return matches.length === 1 ? matches[0].id : `legacy:${batch.id}`;
+  return matches.length === 1 && matches[0] ? matches[0].id : `legacy:${batch.id}`;
 }
