@@ -28,8 +28,8 @@
 
 # Production deletion and product labour rates
 
-- [ ] Add confirmed production-batch deletion with atomic material/finished-stock reversal and ledger tracking.
-- [ ] Block deletion when previously produced boxes have been sold or consumed, showing the exact unavailable quantity.
-- [ ] Use each product/BOM labour cost per box—including zero—as the only production labour rate, stored on the batch.
-- [ ] Preserve historical labour when product rates change and recalculate worker payable after batch edits/deletes.
-- [ ] Add calculation/UI tests and verify create, edit, safe delete, blocked delete, labour rates, and mobile/desktop layouts using only temporary records.
+- [x] Add confirmed production-batch deletion with atomic material/finished-stock reversal and ledger tracking.
+- [x] Block deletion when previously produced boxes have been sold or consumed, showing the exact unavailable quantity.
+- [x] Use each product/BOM labour cost per box—including zero—as the only production labour rate, stored on the batch.
+- [x] Preserve historical labour when product rates change and recalculate worker payable after batch edits/deletes.
+- [x] Add calculation/UI tests and verify create, edit, safe delete, blocked delete, labour rates, and mobile/desktop layouts using only temporary records.
