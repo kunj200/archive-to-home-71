@@ -497,7 +497,7 @@ export const LabourWagesView: React.FC = () => {
             </h3>
             <p className="text-xs text-slate-500 mb-4">कारीगर का नाम, काम और मजदूरी दर भरें</p>
 
-            <form onSubmit={handleCreateWorker} className="space-y-4">
+            <form onSubmit={handleCreateWorker} onChange={() => { if (confirmEdit) setConfirmEdit(false); }} className="space-y-4">
               <div>
                 <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
                   Worker Name *
