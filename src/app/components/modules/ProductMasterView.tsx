@@ -802,55 +802,41 @@ export const ProductMasterView: React.FC = () => {
             </div>
 
             <form onSubmit={handleSaveModal} className="space-y-4 pt-3 overflow-y-auto flex-1 pr-1">
-              {/* Type Switcher (Only if creating new) */}
-              {!editingItem.id && (
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
-                    Item Master Type / आइटम का प्रकार *
-                  </label>
-                  <div className="grid grid-cols-2 gap-2">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setEditingItem({
-                          ...editingItem,
-                          itemType: 'MATERIAL',
-                          category: 'BOTTOM',
-                          unit: 'PCS',
-                        })
-                      }
-                      className={`p-2.5 rounded-xl border text-xs font-extrabold flex items-center justify-center gap-2 transition-all cursor-pointer ${
-                        editingItem.itemType === 'MATERIAL'
-                          ? 'border-emerald-600 bg-emerald-50 text-emerald-900 shadow-xs'
-                          : 'border-slate-200 text-slate-600 hover:bg-slate-50'
-                      }`}
-                    >
-                      <Layers className="w-4 h-4" />
-                      <span>Raw Material (कच्चा माल)</span>
-                    </button>
+              {/* Required for both new and existing masters. */}
+              <div>
+                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
+                  Item Master Type / आइटम का प्रकार *
+                </label>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2" role="group" aria-label="Item Master Type">
+                  <button
+                    type="button"
+                    aria-pressed={editingItem.itemType === 'MATERIAL'}
+                    onClick={() => handleItemTypeChange('MATERIAL')}
+                    className={`p-3 rounded-xl border text-xs font-extrabold flex items-center justify-center gap-2 transition-all cursor-pointer ${
+                      editingItem.itemType === 'MATERIAL'
+                        ? 'border-emerald-600 bg-emerald-50 text-emerald-900 shadow-xs'
+                        : 'border-slate-200 text-slate-600 hover:bg-slate-50'
+                    }`}
+                  >
+                    <Layers className="w-4 h-4 shrink-0" />
+                    <span>Raw Material (कच्चा माल)</span>
+                  </button>
 
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setEditingItem({
-                          ...editingItem,
-                          itemType: 'PRODUCT',
-                          category: 'SWEET_BOX',
-                          unit: 'PCS',
-                        })
-                      }
-                      className={`p-2.5 rounded-xl border text-xs font-extrabold flex items-center justify-center gap-2 transition-all cursor-pointer ${
-                        editingItem.itemType === 'PRODUCT'
-                          ? 'border-indigo-600 bg-indigo-50 text-indigo-900 shadow-xs'
-                          : 'border-slate-200 text-slate-600 hover:bg-slate-50'
-                      }`}
-                    >
-                      <Package className="w-4 h-4" />
-                      <span>Ready Sweet Box (तैयार डिब्बा)</span>
-                    </button>
-                  </div>
+                  <button
+                    type="button"
+                    aria-pressed={editingItem.itemType === 'PRODUCT'}
+                    onClick={() => handleItemTypeChange('PRODUCT')}
+                    className={`p-3 rounded-xl border text-xs font-extrabold flex items-center justify-center gap-2 transition-all cursor-pointer ${
+                      editingItem.itemType === 'PRODUCT'
+                        ? 'border-indigo-600 bg-indigo-50 text-indigo-900 shadow-xs'
+                        : 'border-slate-200 text-slate-600 hover:bg-slate-50'
+                    }`}
+                  >
+                    <Package className="w-4 h-4 shrink-0" />
+                    <span>Ready Sweet Box (तैयार डिब्बा)</span>
+                  </button>
                 </div>
-              )}
+              </div>
 
               {/* Names */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
