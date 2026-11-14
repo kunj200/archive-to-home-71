@@ -1009,6 +1009,7 @@ export const SalesManagementView: React.FC = () => {
                   ))}
                 </tbody>
               </table>
+              </div>
 
               {/* Total Summary */}
               <div className="flex justify-end">
