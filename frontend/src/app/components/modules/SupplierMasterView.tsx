@@ -672,11 +672,11 @@ export const SupplierMasterView: React.FC = () => {
       </div>
 
       {/* Navigation Tabs */}
-      <div className="flex border-b border-slate-200 gap-2">
+      <div className="flex max-w-full overflow-x-auto border-b border-slate-200 gap-2 pb-1">
         <button
           type="button"
           onClick={() => setActiveTab('accounts')}
-          className={`pb-3 px-4 text-xs sm:text-sm font-extrabold border-b-2 transition-all cursor-pointer flex items-center gap-2 ${
+          className={`shrink-0 pb-3 px-4 text-xs sm:text-sm font-extrabold border-b-2 transition-all cursor-pointer flex items-center gap-2 ${
             activeTab === 'accounts'
               ? 'border-emerald-700 text-emerald-900'
               : 'border-transparent text-slate-500 hover:text-slate-800'
@@ -689,7 +689,7 @@ export const SupplierMasterView: React.FC = () => {
         <button
           type="button"
           onClick={() => setActiveTab('payments')}
-          className={`pb-3 px-4 text-xs sm:text-sm font-extrabold border-b-2 transition-all cursor-pointer flex items-center gap-2 ${
+          className={`shrink-0 pb-3 px-4 text-xs sm:text-sm font-extrabold border-b-2 transition-all cursor-pointer flex items-center gap-2 ${
             activeTab === 'payments'
               ? 'border-emerald-700 text-emerald-900'
               : 'border-transparent text-slate-500 hover:text-slate-800'
@@ -702,7 +702,7 @@ export const SupplierMasterView: React.FC = () => {
         <button
           type="button"
           onClick={() => setActiveTab('cleanup_preview')}
-          className={`pb-3 px-4 text-xs sm:text-sm font-extrabold border-b-2 transition-all cursor-pointer flex items-center gap-2 ${
+          className={`shrink-0 pb-3 px-4 text-xs sm:text-sm font-extrabold border-b-2 transition-all cursor-pointer flex items-center gap-2 ${
             activeTab === 'cleanup_preview'
               ? 'border-amber-600 text-amber-900'
               : 'border-transparent text-slate-500 hover:text-slate-800'
@@ -794,7 +794,7 @@ export const SupplierMasterView: React.FC = () => {
                     )}
 
                     {/* Summary row */}
-                    <div className="mt-3.5 grid grid-cols-3 gap-2 bg-slate-50/80 p-2.5 rounded-xl text-xs">
+                    <div className="mt-3.5 grid grid-cols-1 sm:grid-cols-3 gap-2 bg-slate-50/80 p-2.5 rounded-xl text-xs">
                       <div>
                         <span className="text-slate-500 text-[10px] block">Total Billed:</span>
                         <div className="font-bold text-slate-900">{formatINR(supp.totalPurchased)}</div>

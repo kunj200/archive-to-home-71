@@ -857,13 +857,13 @@ export const SalesManagementView: React.FC = () => {
             onClick={() => setViewingInvoice(null)}
           />
 
-          <div className="relative bg-white rounded-3xl max-w-2xl w-full max-h-[90vh] overflow-y-auto shadow-2xl p-6 sm:p-8 border border-slate-100 z-10 animate-in zoom-in-95 duration-150">
+          <div className="relative bg-white rounded-3xl max-w-2xl w-full min-w-0 max-h-[calc(100dvh-2rem)] overflow-y-auto shadow-2xl p-4 sm:p-8 border border-slate-100 z-10 animate-in zoom-in-95 duration-150">
             {/* Top Toolbar (No-print) */}
-            <div className="flex items-center justify-between pb-4 border-b border-slate-200 no-print">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-200 no-print">
               <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">
                 Tax Invoice Preview / चालान व बिल
               </span>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
                   onClick={() => shareOnWhatsApp(viewingInvoice)}
@@ -976,7 +976,8 @@ export const SalesManagementView: React.FC = () => {
               </div>
 
               {/* Invoice Items Table */}
-              <table className="w-full border-collapse border border-slate-200">
+              <div className="responsive-table max-w-full overflow-x-auto">
+              <table className="w-full min-w-[560px] border-collapse border border-slate-200">
                 <thead>
                   <tr className="bg-slate-100 text-slate-700 font-bold uppercase text-[10px]">
                     <th className="border border-slate-200 p-2 text-center w-10">#</th>
@@ -1008,6 +1009,7 @@ export const SalesManagementView: React.FC = () => {
                   ))}
                 </tbody>
               </table>
+              </div>
 
               {/* Total Summary */}
               <div className="flex justify-end">

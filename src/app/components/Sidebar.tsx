@@ -166,7 +166,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     '/assets/aistudio/Karni_Sweets_Box_Production_Logo_d8c55bd2.png';
 
   return (
-    <aside className="w-68 bg-white border-r border-slate-200 flex flex-col h-full shrink-0 select-none">
+    <aside className="w-full lg:w-68 bg-white border-r border-slate-200 flex flex-col h-full shrink-0 select-none">
       {/* Brand Header inside Sidebar */}
       <div className="p-4 border-b border-slate-100 hidden lg:block">
         <div className="flex items-center gap-2.5">

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useData } from '../../context/DataContext';
 import { formatINR, formatIndianNumber, formatDate, getTodayDate, UNIT_LABELS, EXPENSE_CATEGORIES } from '../../utils/formatters';
+import { calculateMaterialStockValue } from '../../utils/inventoryCalculations';
 import { SupplierPayment, CustomerPayment } from '../../types';
 import {
   BarChart3,
@@ -46,10 +47,7 @@ export const ReportsView: React.FC = () => {
   >('stock_valuation');
 
   // Calculations
-  const rawMaterialValue = materials.reduce(
-    (sum, m) => sum + (m.currentStock || 0) * (m.avgRate || 0),
-    0
-  );
+  const rawMaterialValue = calculateMaterialStockValue(materials);
   const readyBoxValue = products.reduce(
     (sum, p) => sum + (p.currentStock || 0) * (p.estCost || p.salePrice * 0.6),
     0
@@ -157,10 +155,10 @@ export const ReportsView: React.FC = () => {
       </div>
 
       {/* Printable Sheet Container */}
-      <div className="bg-white rounded-3xl p-6 sm:p-8 border border-slate-200/80 shadow-xs space-y-6">
+      <div className="bg-white rounded-3xl p-4 sm:p-8 border border-slate-200/80 shadow-xs space-y-6 min-w-0">
         {/* Printable Business Letterhead */}
-        <div className="flex justify-between items-start border-b border-slate-200 pb-4">
-          <div className="flex items-center gap-3">
+        <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 border-b border-slate-200 pb-4">
+          <div className="flex min-w-0 flex-col sm:flex-row sm:items-center gap-3">
             <img
               src={businessProfile?.logoUrl || '/assets/aistudio/Karni_Sweets_Box_Production_Logo_d8c55bd2.png'}
               alt="Karni Productions"
@@ -184,7 +182,7 @@ export const ReportsView: React.FC = () => {
             </div>
           </div>
 
-          <div className="text-right">
+          <div className="text-left sm:text-right">
             <span className="inline-block px-3 py-1 rounded-lg bg-emerald-100 text-emerald-900 font-extrabold text-xs uppercase">
               OFFICIAL BUSINESS REGISTER
             </span>
@@ -197,7 +195,7 @@ export const ReportsView: React.FC = () => {
         {/* 1. STOCK VALUATION REPORT */}
         {activeReport === 'stock_valuation' && (
           <div className="space-y-6">
-            <div className="flex justify-between items-center">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <h3 className="font-extrabold text-base text-slate-900">
                 1. Inventory Valuation Report / स्टॉक मूल्य आंकलन
               </h3>
@@ -211,7 +209,7 @@ export const ReportsView: React.FC = () => {
               <h4 className="font-bold text-xs uppercase text-slate-500 mb-2">
                 A. Raw Materials Inventory (कच्चा माल)
               </h4>
-              <table className="w-full text-left border-collapse text-xs border border-slate-200">
+              <div className="responsive-table max-w-full overflow-x-auto"><table className="w-full text-left border-collapse text-xs border border-slate-200">
                 <thead>
                   <tr className="bg-slate-100 font-bold uppercase text-[10px] text-slate-600">
                     <th className="p-2 border border-slate-200">Material Name</th>
@@ -246,7 +244,7 @@ export const ReportsView: React.FC = () => {
                     </td>
                   </tr>
                 </tbody>
-              </table>
+              </table></div>
             </div>
 
             {/* Ready Boxes Table */}
@@ -254,7 +252,7 @@ export const ReportsView: React.FC = () => {
               <h4 className="font-bold text-xs uppercase text-slate-500 mb-2">
                 B. Ready Finished Sweet Boxes (तैयार डिब्बे)
               </h4>
-              <table className="w-full text-left border-collapse text-xs border border-slate-200">
+              <div className="responsive-table max-w-full overflow-x-auto"><table className="w-full text-left border-collapse text-xs border border-slate-200">
                 <thead>
                   <tr className="bg-slate-100 font-bold uppercase text-[10px] text-slate-600">
                     <th className="p-2 border border-slate-200">Box Model</th>
@@ -294,7 +292,7 @@ export const ReportsView: React.FC = () => {
                     </td>
                   </tr>
                 </tbody>
-              </table>
+              </table></div>
             </div>
           </div>
         )}
@@ -302,7 +300,7 @@ export const ReportsView: React.FC = () => {
         {/* 2. PRODUCTION SUMMARY REPORT */}
         {activeReport === 'production_summary' && (
           <div className="space-y-4">
-            <div className="flex justify-between items-center">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <h3 className="font-extrabold text-base text-slate-900">
                 2. Manufacturing Batch Summary / उत्पादन सारांश
               </h3>
@@ -311,7 +309,7 @@ export const ReportsView: React.FC = () => {
               </div>
             </div>
 
-            <table className="w-full text-left border-collapse text-xs border border-slate-200">
+            <div className="responsive-table max-w-full overflow-x-auto"><table className="w-full text-left border-collapse text-xs border border-slate-200">
               <thead>
                 <tr className="bg-slate-100 font-bold uppercase text-[10px] text-slate-600">
                   <th className="p-2 border border-slate-200">Date</th>
@@ -336,14 +334,14 @@ export const ReportsView: React.FC = () => {
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </table></div>
           </div>
         )}
 
         {/* 3. SALES REGISTER */}
         {activeReport === 'sales_register' && (
           <div className="space-y-4">
-            <div className="flex justify-between items-center">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <h3 className="font-extrabold text-base text-slate-900">
                 3. Sales Register / बिक्री बही
               </h3>
@@ -352,7 +350,7 @@ export const ReportsView: React.FC = () => {
               </div>
             </div>
 
-            <table className="w-full text-left border-collapse text-xs border border-slate-200">
+            <div className="responsive-table max-w-full overflow-x-auto"><table className="w-full text-left border-collapse text-xs border border-slate-200">
               <thead>
                 <tr className="bg-slate-100 font-bold uppercase text-[10px] text-slate-600">
                   <th className="p-2 border border-slate-200">Date</th>
@@ -389,14 +387,14 @@ export const ReportsView: React.FC = () => {
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </table></div>
           </div>
         )}
 
         {/* 4. PURCHASE REGISTER */}
         {activeReport === 'purchase_register' && (
           <div className="space-y-4">
-            <div className="flex justify-between items-center">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <h3 className="font-extrabold text-base text-slate-900">
                 4. Raw Material Purchase Register / खरीद खाता
               </h3>
@@ -405,7 +403,7 @@ export const ReportsView: React.FC = () => {
               </div>
             </div>
 
-            <table className="w-full text-left border-collapse text-xs border border-slate-200">
+            <div className="responsive-table max-w-full overflow-x-auto"><table className="w-full text-left border-collapse text-xs border border-slate-200">
               <thead>
                 <tr className="bg-slate-100 font-bold uppercase text-[10px] text-slate-600">
                   <th className="p-2 border border-slate-200">Date</th>
@@ -451,14 +449,14 @@ export const ReportsView: React.FC = () => {
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </table></div>
           </div>
         )}
 
         {/* 5. DISCOUNTS REGISTER */}
         {activeReport === 'discounts_register' && (
           <div className="space-y-6">
-            <div className="flex justify-between items-center">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <h3 className="font-extrabold text-base text-slate-900">
                 5. Complete Discounts & Settlement Register / प्राप्त व दी गई छूट ब्यौरा
               </h3>
@@ -474,7 +472,7 @@ export const ReportsView: React.FC = () => {
                 <span className="font-black text-teal-900 text-sm">{formatINR(totalPurchaseDiscountsReceived)}</span>
               </div>
 
-              <table className="w-full text-left border-collapse text-xs border border-slate-200">
+              <div className="responsive-table max-w-full overflow-x-auto"><table className="w-full text-left border-collapse text-xs border border-slate-200">
                 <thead>
                   <tr className="bg-slate-100 font-bold uppercase text-[10px] text-slate-600">
                     <th className="p-2 border border-slate-200">Date</th>
@@ -512,7 +510,7 @@ export const ReportsView: React.FC = () => {
                       </tr>
                     ))}
                 </tbody>
-              </table>
+              </table></div>
             </div>
 
             {/* B. Sales Discounts Allowed */}
@@ -525,7 +523,7 @@ export const ReportsView: React.FC = () => {
                 <span className="font-black text-amber-900 text-sm">{formatINR(totalSalesDiscountsAllowed)}</span>
               </div>
 
-              <table className="w-full text-left border-collapse text-xs border border-slate-200">
+              <div className="responsive-table max-w-full overflow-x-auto"><table className="w-full text-left border-collapse text-xs border border-slate-200">
                 <thead>
                   <tr className="bg-slate-100 font-bold uppercase text-[10px] text-slate-600">
                     <th className="p-2 border border-slate-200">Date</th>
@@ -563,7 +561,7 @@ export const ReportsView: React.FC = () => {
                       </tr>
                     ))}
                 </tbody>
-              </table>
+              </table></div>
             </div>
           </div>
         )}
@@ -571,7 +569,7 @@ export const ReportsView: React.FC = () => {
         {/* 6. CASH & BANK REPORT */}
         {activeReport === 'cash_bank_report' && (
           <div className="space-y-6">
-            <div className="flex justify-between items-center">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <h3 className="font-extrabold text-base text-slate-900">
                 6. Cash & Bank Register / रोकड़ व बैंक खाता स्थिति
               </h3>
@@ -614,7 +612,7 @@ export const ReportsView: React.FC = () => {
         {/* 7. EXPENSE BREAKDOWN */}
         {activeReport === 'expense_breakdown' && (
           <div className="space-y-4">
-            <div className="flex justify-between items-center">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <h3 className="font-extrabold text-base text-slate-900">
                 7. Factory Overhead & Expense Breakdown / खर्च ब्यौरा
               </h3>
@@ -623,7 +621,7 @@ export const ReportsView: React.FC = () => {
               </div>
             </div>
 
-            <table className="w-full text-left border-collapse text-xs border border-slate-200">
+            <div className="responsive-table max-w-full overflow-x-auto"><table className="w-full text-left border-collapse text-xs border border-slate-200">
               <thead>
                 <tr className="bg-slate-100 font-bold uppercase text-[10px] text-slate-600">
                   <th className="p-2 border border-slate-200">Date</th>
@@ -648,7 +646,7 @@ export const ReportsView: React.FC = () => {
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </table></div>
           </div>
         )}
       </div>

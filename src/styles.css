@@ -159,9 +159,28 @@
 }
 
 @layer base {
+  html,
+  body,
+  #root {
+    max-width: 100%;
+    overflow-x: hidden;
+  }
+
   body {
     font-family: var(--font-sans);
     -webkit-tap-highlight-color: transparent;
+  }
+
+  input,
+  select,
+  textarea {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .app-main > *,
+  .app-main .grid > * {
+    min-width: 0;
   }
 }
 
@@ -174,4 +193,6 @@
   body { background: white !important; color: black !important; }
   .no-print { display: none !important; }
   .print-only { display: block !important; }
+  .responsive-table { max-width: none !important; overflow: visible !important; }
+  .responsive-table table { min-width: 0 !important; }
 }

@@ -50,7 +50,7 @@ const MainLayout: React.FC = () => {
         onOpenQuickActionModal={handleQuickAction}
       />
 
-      <div className="flex-1 flex overflow-hidden">
+      <div className="flex-1 flex min-w-0 overflow-hidden">
         {/* Desktop Sidebar */}
         <div className="hidden lg:block h-[calc(100vh-61px)] sticky top-[61px]">
           <Sidebar activeTab={activeTab} setActiveTab={setActiveTab} />
@@ -63,7 +63,7 @@ const MainLayout: React.FC = () => {
               className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs transition-opacity"
               onClick={() => setMobileMenuOpen(false)}
             />
-            <div className="relative w-72 max-w-xs bg-white h-full shadow-2xl flex flex-col z-10 animate-in slide-in-from-left duration-200">
+            <div className="relative w-72 max-w-[calc(100vw-2rem)] bg-white h-full shadow-2xl flex flex-col z-10 animate-in slide-in-from-left duration-200">
               <Sidebar
                 activeTab={activeTab}
                 setActiveTab={setActiveTab}
@@ -74,7 +74,7 @@ const MainLayout: React.FC = () => {
         )}
 
         {/* Main Module Content View */}
-        <main className="flex-1 overflow-y-auto px-4 py-5 lg:px-8 lg:py-6 max-w-7xl mx-auto w-full">
+        <main className="app-main flex-1 min-w-0 max-w-full overflow-y-auto overflow-x-hidden px-4 pt-5 pb-[calc(5rem+env(safe-area-inset-bottom))] lg:px-8 lg:py-6 max-w-7xl mx-auto w-full">
           {dataLoading ? (
             <div className="flex flex-col items-center justify-center min-h-[60vh] space-y-3">
               <div className="w-10 h-10 border-3 border-emerald-700 border-t-transparent rounded-full animate-spin" />

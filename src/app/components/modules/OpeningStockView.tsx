@@ -105,11 +105,11 @@ export const OpeningStockView: React.FC = () => {
       </div>
 
       {/* Sub-tab Navigation */}
-      <div className="flex items-center gap-2 border-b border-slate-200">
+      <div className="flex max-w-full items-center gap-2 overflow-x-auto border-b border-slate-200 pb-1">
         <button
           type="button"
           onClick={() => setActiveSubTab('MATERIALS')}
-          className={`pb-3 px-4 text-xs lg:text-sm font-bold flex items-center gap-2 border-b-2 transition-all cursor-pointer ${
+          className={`shrink-0 pb-3 px-4 text-xs lg:text-sm font-bold flex items-center gap-2 border-b-2 transition-all cursor-pointer ${
             activeSubTab === 'MATERIALS'
               ? 'border-emerald-700 text-emerald-800'
               : 'border-transparent text-slate-500 hover:text-slate-800'
@@ -122,7 +122,7 @@ export const OpeningStockView: React.FC = () => {
         <button
           type="button"
           onClick={() => setActiveSubTab('BOXES')}
-          className={`pb-3 px-4 text-xs lg:text-sm font-bold flex items-center gap-2 border-b-2 transition-all cursor-pointer ${
+          className={`shrink-0 pb-3 px-4 text-xs lg:text-sm font-bold flex items-center gap-2 border-b-2 transition-all cursor-pointer ${
             activeSubTab === 'BOXES'
               ? 'border-emerald-700 text-emerald-800'
               : 'border-transparent text-slate-500 hover:text-slate-800'
@@ -135,7 +135,7 @@ export const OpeningStockView: React.FC = () => {
         <button
           type="button"
           onClick={() => setActiveSubTab('AUDIT')}
-          className={`pb-3 px-4 text-xs lg:text-sm font-bold flex items-center gap-2 border-b-2 transition-all cursor-pointer ${
+          className={`shrink-0 pb-3 px-4 text-xs lg:text-sm font-bold flex items-center gap-2 border-b-2 transition-all cursor-pointer ${
             activeSubTab === 'AUDIT'
               ? 'border-emerald-700 text-emerald-800'
               : 'border-transparent text-slate-500 hover:text-slate-800'

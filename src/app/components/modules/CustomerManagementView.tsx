@@ -388,7 +388,7 @@ export const CustomerManagementView: React.FC = () => {
       </div>
 
       {/* Customer Cards Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
         {filteredCustomers.map((c) => (
           <div
             key={c.id}
@@ -469,7 +469,7 @@ export const CustomerManagementView: React.FC = () => {
               </div>
 
               {/* Khatta Summary Bar */}
-              <div className="mt-4 p-3 rounded-2xl bg-slate-50 border border-slate-100 grid grid-cols-3 gap-2 text-xs">
+              <div className="mt-4 p-3 rounded-2xl bg-slate-50 border border-slate-100 grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
                 <div>
                   <span className="text-[10px] text-slate-400 font-bold uppercase block">
                     Billed

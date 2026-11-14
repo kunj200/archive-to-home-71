@@ -2,6 +2,7 @@
 import React, { useState } from 'react';
 import { useData } from '../../context/DataContext';
 import { formatINR, formatIndianNumber, formatDate, getTodayDate } from '../../utils/formatters';
+import { calculateMaterialStockValue } from '../../utils/inventoryCalculations';
 import { SupplierPayment, CustomerPayment } from '../../types';
 import {
   BookOpenCheck,
@@ -78,10 +79,7 @@ export const AccountingView: React.FC = () => {
   const totalPayables = suppliers.reduce((sum, s) => sum + (s.balanceDue || 0), 0);
 
   // Stock assets valuation
-  const rawMaterialValuation = materials.reduce(
-    (sum, m) => sum + (m.currentStock || 0) * (m.avgRate || 0),
-    0
-  );
+  const rawMaterialValuation = calculateMaterialStockValue(materials);
   const readyBoxValuation = products.reduce(
     (sum, p) => sum + (p.currentStock || 0) * (p.estCost || p.salePrice * 0.6),
     0
@@ -478,7 +476,7 @@ export const AccountingView: React.FC = () => {
       </div>
 
       {/* Primary KPI Row: Strict Cash vs Bank Separation & Discounts */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
         {/* 1. Cash in Hand */}
         <div className="bg-gradient-to-br from-emerald-900 to-emerald-950 text-white p-4 rounded-3xl shadow-md border border-emerald-800">
           <div className="flex items-center justify-between">

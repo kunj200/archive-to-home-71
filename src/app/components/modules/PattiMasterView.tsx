@@ -33,7 +33,6 @@ export const PattiMasterView: React.FC<PattiMasterViewProps> = ({ onNavigateToPu
     updateDefaultPattiRate,
     addMaterial,
     allocateGeneralPatti,
-    ensureStandardPattiAndBoxComponents,
   } = useData();
 
   // Filter all Patti materials

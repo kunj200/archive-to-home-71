@@ -15,7 +15,6 @@ import {
   Plus,
   Coins,
   Scale,
-  Sparkles,
 } from 'lucide-react';
 
 interface DashboardViewProps {
@@ -36,7 +35,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     expenses,
     suppliers,
     businessProfile,
-    seedInitialData,
   } = useData();
 
   const today = getTodayDate();
@@ -117,7 +115,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         <div className="absolute right-0 top-0 bottom-0 w-1/3 bg-radial from-emerald-600/30 to-transparent pointer-events-none" />
 
         <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-5">
-          <div className="flex items-center gap-3.5">
+          <div className="flex min-w-0 items-center gap-3.5">
             <div className="h-14 px-3 py-1 bg-white rounded-2xl flex items-center justify-center border border-emerald-400/40 shadow-md shrink-0">
               <img
                 src={logoSrc}
@@ -125,8 +123,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 className="h-11 max-w-[140px] object-contain"
               />
             </div>
-            <div>
-              <div className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-emerald-800/80 text-emerald-200 text-xs font-semibold mb-1">
+            <div className="min-w-0">
+              <div className="inline-flex max-w-full flex-wrap items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-800/80 text-emerald-200 text-xs font-semibold mb-1">
                 <span>🏭 करणी प्रोडक्शंस • तालछापर (मो: 8955969219)</span>
               </div>
               <h2 className="text-xl lg:text-2xl font-extrabold tracking-tight">
@@ -187,7 +185,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       )}
 
       {/* Main KPI Stats Grid */}
-      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3.5">
+      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-3.5">
         {/* Total Raw Material Stock */}
         <div
           onClick={() => setActiveTab('material_stock')}
@@ -285,7 +283,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         {/* Today's Expenses */}
         <div
           onClick={() => setActiveTab('expenses')}
-          className="bg-white p-4 rounded-2xl border border-slate-200/80 hover:border-emerald-300 transition-all shadow-xs cursor-pointer group col-span-2 md:col-span-1"
+          className="bg-white p-4 rounded-2xl border border-slate-200/80 hover:border-emerald-300 transition-all shadow-xs cursor-pointer group sm:col-span-1"
         >
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
@@ -307,12 +305,12 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       </div>
 
       {/* Secondary Financial Indicators Bar */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3.5">
-        <div className="bg-white p-4 rounded-2xl border border-slate-200/80 flex items-center gap-3">
+      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3.5">
+        <div className="bg-white p-4 rounded-2xl border border-slate-200/80 flex min-w-0 items-center gap-3">
           <div className="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-700 flex items-center justify-center shrink-0">
             <TrendingUp className="w-5 h-5" />
           </div>
-          <div>
+          <div className="min-w-0 break-words">
             <div className="text-[11px] text-slate-500 font-bold uppercase">Monthly Revenue</div>
             <div className="text-base font-extrabold text-slate-900">
               {formatINR(stats.monthlyRevenue)}
@@ -321,11 +319,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           </div>
         </div>
 
-        <div className="bg-white p-4 rounded-2xl border border-slate-200/80 flex items-center gap-3">
+        <div className="bg-white p-4 rounded-2xl border border-slate-200/80 flex min-w-0 items-center gap-3">
           <div className="w-10 h-10 rounded-xl bg-cyan-50 text-cyan-700 flex items-center justify-center shrink-0">
             <ShoppingCart className="w-5 h-5" />
           </div>
-          <div>
+          <div className="min-w-0 break-words">
             <div className="text-[11px] text-slate-500 font-bold uppercase">Total Purchases</div>
             <div className="text-base font-extrabold text-slate-900">
               {formatINR(stats.totalPurchasesAmount)}
@@ -334,11 +332,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           </div>
         </div>
 
-        <div className="bg-white p-4 rounded-2xl border border-slate-200/80 flex items-center gap-3">
+        <div className="bg-white p-4 rounded-2xl border border-slate-200/80 flex min-w-0 items-center gap-3">
           <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0">
             <Scale className="w-5 h-5" />
           </div>
-          <div>
+          <div className="min-w-0 break-words">
             <div className="text-[11px] text-slate-500 font-bold uppercase">Gross Profit</div>
             <div className="text-base font-extrabold text-emerald-700">
               {formatINR(grossProfit)}
@@ -347,11 +345,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           </div>
         </div>
 
-        <div className="bg-white p-4 rounded-2xl border border-slate-200/80 flex items-center gap-3">
+        <div className="bg-white p-4 rounded-2xl border border-slate-200/80 flex min-w-0 items-center gap-3">
           <div className="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-900 flex items-center justify-center shrink-0">
             <Coins className="w-5 h-5" />
           </div>
-          <div>
+          <div className="min-w-0 break-words">
             <div className="text-[11px] text-slate-500 font-bold uppercase">Net Profit</div>
             <div className={`text-base font-extrabold ${netProfit >= 0 ? 'text-emerald-900' : 'text-red-600'}`}>
               {formatINR(netProfit)}
@@ -385,7 +383,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         </div>
 
         {/* Bar chart representation */}
-        <div className="grid grid-cols-7 gap-2 lg:gap-4 items-end h-44 pt-4 border-b border-slate-100">
+        <div className="grid min-w-0 grid-cols-7 gap-2 lg:gap-4 items-end h-44 pt-4 border-b border-slate-100">
           {last7Days.map((d, idx) => {
             const prodHeight = Math.max(8, Math.min(100, (d.prodCount / maxDailyProd) * 100));
             const saleHeight = Math.max(8, Math.min(100, (d.saleAmount / maxDailySale) * 100));
@@ -398,8 +396,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     style={{ height: `${prodHeight}%` }}
                     className="w-1/2 max-w-[20px] bg-emerald-600 rounded-t-lg transition-all group-hover:bg-emerald-700 relative"
                     title={`Production: ${d.prodCount} boxes`}
+                    tabIndex={0}
+                    aria-label={`${d.dayLabel} production: ${d.prodCount} boxes`}
                   >
-                    <span className="opacity-0 group-hover:opacity-100 absolute -top-6 left-1/2 -translate-x-1/2 bg-slate-800 text-white text-[9px] px-1.5 py-0.5 rounded font-bold whitespace-nowrap transition-opacity pointer-events-none z-10">
+                    <span className="hidden sm:block opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 absolute -top-6 left-1/2 -translate-x-1/2 bg-slate-800 text-white text-[9px] px-1.5 py-0.5 rounded font-bold whitespace-nowrap transition-opacity pointer-events-none z-10">
                       {d.prodCount} pcs
                     </span>
                   </div>
@@ -409,8 +409,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     style={{ height: `${saleHeight}%` }}
                     className="w-1/2 max-w-[20px] bg-blue-500 rounded-t-lg transition-all group-hover:bg-blue-600 relative"
                     title={`Sales: ₹${d.saleAmount}`}
+                    tabIndex={0}
+                    aria-label={`${d.dayLabel} sales: ₹${d.saleAmount}`}
                   >
-                    <span className="opacity-0 group-hover:opacity-100 absolute -top-6 left-1/2 -translate-x-1/2 bg-slate-800 text-white text-[9px] px-1.5 py-0.5 rounded font-bold whitespace-nowrap transition-opacity pointer-events-none z-10">
+                    <span className="hidden sm:block opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 absolute -top-6 left-1/2 -translate-x-1/2 bg-slate-800 text-white text-[9px] px-1.5 py-0.5 rounded font-bold whitespace-nowrap transition-opacity pointer-events-none z-10">
                       ₹{d.saleAmount}
                     </span>
                   </div>
