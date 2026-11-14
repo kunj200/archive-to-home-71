@@ -1138,8 +1138,8 @@ export const ProductMasterView: React.FC = () => {
                 </button>
                 <button
                   type="submit"
-                  disabled={submitting}
-                  className="flex-1 py-3 rounded-xl bg-emerald-800 hover:bg-emerald-900 text-white font-bold text-xs shadow-md transition-all cursor-pointer disabled:opacity-50"
+                  disabled={submitting || (isTypeChange && !typeChangeConfirmed)}
+                  className="flex-1 py-3 rounded-xl bg-emerald-800 hover:bg-emerald-900 text-white font-bold text-xs shadow-md transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   {submitting ? 'Saving Master...' : 'Save Master Record / सुरक्षित करें'}
                 </button>
