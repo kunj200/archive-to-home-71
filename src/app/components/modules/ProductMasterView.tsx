@@ -240,7 +240,7 @@ export const ProductMasterView: React.FC = () => {
 
   const handleItemTypeChange = (targetType: MasterItemType) => {
     if (!editingItem || editingItem.itemType === targetType) return;
-    const materialCategories = ['BOTTOM', 'FOLDING', 'PATTI', 'BOARD', 'PAPER', 'GLUE', 'FILM', 'FOIL', 'RIBBON', 'ACCESSORIES', 'OTHER'];
+    const materialCategories = ['BOTTOM', 'FOLDING', 'PATTI', 'BOARD', 'PAPER', 'GLUE', 'FILM', 'FOIL', 'RIBBON', 'ACCESSORIES', 'SWEET_BOX', 'OTHER'];
     const productCategories = ['SWEET_BOX', 'KAJU_KATLI', 'MITHAI_MIX', 'LADOO', 'DRY_FRUIT', 'WEDDING_GIFT', 'FANCY_RIGID', 'WINDOW_BOX', 'OTHER'];
     const allowed = targetType === 'MATERIAL' ? materialCategories : productCategories;
     setEditingItem({
@@ -894,6 +894,7 @@ export const ProductMasterView: React.FC = () => {
                           ['FOIL', 'Stamping Foil (फॉइल)'],
                           ['RIBBON', 'Ribbon (फीता)'],
                           ['ACCESSORIES', 'Accessories (सामग्री)'],
+                          ['SWEET_BOX', 'Sweet Box Packaging (डिब्बा सामग्री)'],
                           ['OTHER', 'Other (अन्य)'],
                         ]
                       : [
