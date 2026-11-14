@@ -275,6 +275,7 @@ export interface ProductionBatch {
   productName: string;
   quantityProduced: number; // pieces produced
   bomId?: string;
+  karigarId?: string;
   karigarName?: string;
   totalLabourCost: number;
   totalMaterialCost: number;
