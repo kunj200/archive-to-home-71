@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { useData } from '../../context/DataContext';
 import { formatINR, formatIndianNumber, formatDate, getTodayDate, WORKER_ROLES } from '../../utils/formatters';
-import { Worker, WageRecord } from '../../types';
+import { PaymentMethod, Worker, WageRecord } from '../../types';
+import { calculateLabourPayroll } from '../../utils/labourPayroll';
 import {
   HardHat,
   Plus,
@@ -16,13 +17,19 @@ import {
 } from 'lucide-react';
 
 export const LabourWagesView: React.FC = () => {
-  const { workers, wages, addWorker, recordWage } = useData();
+  const { workers, wages, productionBatches, addWorker, recordWage } = useData();
+  const labourReport = useMemo(
+    () => calculateLabourPayroll(workers, productionBatches, wages),
+    [workers, productionBatches, wages],
+  );
 
   const [search, setSearch] = useState('');
   const [showAddWorkerModal, setShowAddWorkerModal] = useState(false);
   const [showWageModal, setShowWageModal] = useState(false);
   const [selectedWorkerForWage, setSelectedWorkerForWage] = useState<Worker | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [payLabourOnly, setPayLabourOnly] = useState(false);
+  const wageSubmissionInFlight = useRef(false);
 
   // New Worker Form
   const [name, setName] = useState('');
@@ -36,6 +43,7 @@ export const LabourWagesView: React.FC = () => {
   const [recordType, setRecordType] = useState<WageRecord['type']>('WAGE_PAYMENT');
   const [wageAmount, setWageAmount] = useState<number | ''>(650);
   const [wageStatus, setWageStatus] = useState<WageRecord['status']>('PAID');
+  const [paymentMode, setPaymentMode] = useState<PaymentMethod>('CASH');
   const [remarks, setRemarks] = useState('');
 
   const resetWorkerForm = () => {
@@ -54,10 +62,27 @@ export const LabourWagesView: React.FC = () => {
   const handleOpenRecordWage = (w?: Worker) => {
     const worker = w || workers[0];
     setSelectedWorkerForWage(worker || null);
+    setPayLabourOnly(false);
     setWageDate(getTodayDate());
     setRecordType('WAGE_PAYMENT');
     setWageAmount(worker ? worker.rate : 650);
     setWageStatus('PAID');
+    setPaymentMode('CASH');
+    setRemarks('');
+    setShowWageModal(true);
+  };
+
+  const handleOpenPayLabour = (workerId: string) => {
+    const worker = workers.find((item) => item.id === workerId);
+    if (!worker) return;
+    const balance = labourReport.workers.find((row) => row.workerId === workerId);
+    setSelectedWorkerForWage(worker);
+    setPayLabourOnly(true);
+    setWageDate(getTodayDate());
+    setRecordType('WAGE_PAYMENT');
+    setWageAmount(balance && balance.remainingPayable > 0 ? balance.remainingPayable : worker.rate);
+    setWageStatus('PAID');
+    setPaymentMode('CASH');
     setRemarks('');
     setShowWageModal(true);
   };
@@ -87,35 +112,34 @@ export const LabourWagesView: React.FC = () => {
 
   const handleCreateWageRecord = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedWorkerForWage || !wageAmount) return;
+    if (wageSubmissionInFlight.current || submitting) return;
+    if (!selectedWorkerForWage || !wageAmount || Number(wageAmount) <= 0) return;
 
+    wageSubmissionInFlight.current = true;
     setSubmitting(true);
     try {
       await recordWage({
         workerId: selectedWorkerForWage.id,
         workerName: selectedWorkerForWage.name,
         date: wageDate,
-        type: recordType,
+        type: payLabourOnly ? 'WAGE_PAYMENT' : recordType,
         amount: Number(wageAmount),
-        status: wageStatus,
+        status: payLabourOnly ? 'PAID' : wageStatus,
+        paymentMode,
         remarks: remarks.trim(),
       });
       setShowWageModal(false);
     } catch (err) {
       console.error(err);
     } finally {
+      wageSubmissionInFlight.current = false;
       setSubmitting(false);
     }
   };
 
-  const filteredWorkers = workers.filter((w) => {
-    const q = search.toLowerCase();
-    return w.name.toLowerCase().includes(q) || w.role.toLowerCase().includes(q) || w.phone.includes(q);
-  });
-
-  const totalWagesPaid = wages
-    .filter((w) => w.status === 'PAID')
-    .reduce((sum, w) => sum + (w.amount || 0), 0);
+  const selectedWorkerPayable = labourReport.workers.find(
+    (row) => row.workerId === selectedWorkerForWage?.id,
+  )?.remainingPayable || 0;
 
   return (
     <div className="space-y-6 pb-20 lg:pb-8">
