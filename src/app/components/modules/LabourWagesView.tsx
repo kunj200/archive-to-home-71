@@ -201,6 +201,122 @@ export const LabourWagesView: React.FC = () => {
         </div>
       </div>
 
+      {/* Worker-wise payable register */}
+      <section className="bg-white rounded-3xl p-4 sm:p-5 border border-slate-200/80 shadow-xs space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h3 className="font-extrabold text-base text-slate-900">Worker-wise Labour Payable / कारीगर देय मजदूरी</h3>
+            <p className="text-xs text-slate-500 mt-0.5">Earned from production − paid wages − paid advances; pending records are excluded.</p>
+          </div>
+          <div className="relative w-full sm:w-64">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="search"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search worker..."
+              className="w-full pl-9 pr-3 py-2.5 rounded-xl border border-slate-200 bg-white text-xs font-medium focus:outline-none focus:ring-2 focus:ring-emerald-500"
+            />
+          </div>
+        </div>
+
+        {labourReport.workers.length === 0 ? (
+          <div className="text-center py-10 text-xs text-slate-400">No worker labour records yet.</div>
+        ) : (
+          <>
+            <div className="hidden xl:block overflow-x-auto rounded-2xl border border-slate-200">
+              <table className="w-full min-w-[960px] text-left text-xs">
+                <thead className="bg-slate-50 text-[10px] uppercase tracking-wide text-slate-500">
+                  <tr>
+                    <th className="p-3">Worker</th>
+                    <th className="p-3 text-right">Batches</th>
+                    <th className="p-3 text-right">Boxes</th>
+                    <th className="p-3 text-right">Earned</th>
+                    <th className="p-3 text-right">Wages Paid</th>
+                    <th className="p-3 text-right">Advances</th>
+                    <th className="p-3 text-right">Payable / Credit</th>
+                    <th className="p-3 text-right">Action</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {labourReport.workers
+                    .filter((row) => row.workerName.toLowerCase().includes(search.trim().toLowerCase()))
+                    .map((row) => (
+                      <tr key={row.key} className={row.isUnassigned ? 'bg-amber-50/60' : ''}>
+                        <td className="p-3">
+                          <div className="font-bold text-slate-900">{row.workerName}</div>
+                          {!row.isKnownWorker && (
+                            <div className="text-[10px] font-semibold text-amber-700 mt-0.5">
+                              {row.isUnassigned ? 'Historical labour without a unique worker match' : 'Worker ID not found in Worker Master'}
+                            </div>
+                          )}
+                        </td>
+                        <td className="p-3 text-right font-semibold">{formatIndianNumber(row.productionBatchCount)}</td>
+                        <td className="p-3 text-right font-semibold">{formatIndianNumber(row.boxesProduced)}</td>
+                        <td className="p-3 text-right font-bold">{formatINR(row.labourEarned)}</td>
+                        <td className="p-3 text-right text-emerald-800 font-semibold">{formatINR(row.wagePaymentsPaid)}</td>
+                        <td className="p-3 text-right text-amber-700 font-semibold">{formatINR(row.advancesPaid)}</td>
+                        <td className="p-3 text-right">
+                          <div className="font-black text-rose-700">{formatINR(row.remainingPayable)}</div>
+                          {row.creditBalance > 0 && <div className="text-[10px] font-bold text-blue-700 mt-0.5">Credit: {formatINR(row.creditBalance)}</div>}
+                        </td>
+                        <td className="p-3 text-right">
+                          {row.isKnownWorker && row.workerId ? (
+                            <button
+                              type="button"
+                              onClick={() => handleOpenPayLabour(row.workerId!)}
+                              className="px-3 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-[11px] cursor-pointer whitespace-nowrap"
+                            >
+                              Pay Labour
+                            </button>
+                          ) : <span className="text-[10px] text-slate-400">Assign worker to pay</span>}
+                        </td>
+                      </tr>
+                    ))}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="xl:hidden space-y-3">
+              {labourReport.workers
+                .filter((row) => row.workerName.toLowerCase().includes(search.trim().toLowerCase()))
+                .map((row) => (
+                  <article key={row.key} className={`p-4 rounded-2xl border ${row.isUnassigned ? 'bg-amber-50/60 border-amber-200' : 'bg-slate-50 border-slate-200'}`}>
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <h4 className="font-extrabold text-sm text-slate-900 break-words">{row.workerName}</h4>
+                        {!row.isKnownWorker && <p className="text-[10px] font-semibold text-amber-700 mt-1">{row.isUnassigned ? 'No unique Worker Master match' : 'Worker ID not found in Worker Master'}</p>}
+                      </div>
+                      <div className="text-right shrink-0">
+                        <div className="text-[10px] font-bold uppercase text-slate-500">Payable</div>
+                        <div className="text-lg font-black text-rose-700">{formatINR(row.remainingPayable)}</div>
+                      </div>
+                    </div>
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-x-3 gap-y-2 mt-3 pt-3 border-t border-slate-200 text-[11px]">
+                      <div><span className="block text-slate-500">Batches</span><strong>{formatIndianNumber(row.productionBatchCount)}</strong></div>
+                      <div><span className="block text-slate-500">Boxes</span><strong>{formatIndianNumber(row.boxesProduced)}</strong></div>
+                      <div><span className="block text-slate-500">Earned</span><strong>{formatINR(row.labourEarned)}</strong></div>
+                      <div><span className="block text-slate-500">Wages Paid</span><strong className="text-emerald-800">{formatINR(row.wagePaymentsPaid)}</strong></div>
+                      <div><span className="block text-slate-500">Advances</span><strong className="text-amber-700">{formatINR(row.advancesPaid)}</strong></div>
+                      {row.creditBalance > 0 && <div><span className="block text-slate-500">Advance / Credit</span><strong className="text-blue-700">{formatINR(row.creditBalance)}</strong></div>}
+                    </div>
+                    {row.isKnownWorker && row.workerId ? (
+                      <button
+                        type="button"
+                        onClick={() => handleOpenPayLabour(row.workerId!)}
+                        className="mt-3 w-full py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs cursor-pointer"
+                      >
+                        Pay Labour / मजदूरी भुगतान
+                      </button>
+                    ) : <p className="mt-3 text-[11px] font-semibold text-slate-500">Assign the production batch to a Worker Master record to make a labour payment.</p>}
+                  </article>
+                ))}
+            </div>
+          </>
+        )}
+        <p className="text-[11px] text-slate-500 leading-relaxed">Production labour is calculated here only and is not posted again as a wage expense. Overpayment remains a separate Advance / Credit Balance.</p>
+      </section>
+
       {/* Two Column Layout: Workers Roster & Wage Transaction Log */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Workers Roster (1 Col) */}
