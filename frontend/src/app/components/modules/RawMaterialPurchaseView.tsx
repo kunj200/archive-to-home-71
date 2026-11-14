@@ -1787,7 +1787,7 @@ export const RawMaterialPurchaseView: React.FC = () => {
             </div>
 
             {/* Modal Footer */}
-            <div className="flex gap-3 pt-3 border-t border-slate-100">
+            <div className="flex flex-col sm:flex-row gap-3 pt-3 border-t border-slate-100">
               <button
                 type="button"
                 onClick={() => setShowAddModal(false)}
