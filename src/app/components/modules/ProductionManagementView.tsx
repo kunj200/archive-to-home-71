@@ -798,7 +798,7 @@ export const ProductionManagementView: React.FC = () => {
                     ? '⚠️ पट्टी रूपांतरण सेट करें (उत्पादन ब्लॉक)'
                     : hasInsufficientStock && !overrideNegativeStock
                     ? 'Fix Insufficient Stock'
-                    : 'Confirm Production / उत्पादन पूरा करें'}
+                    : editingBatch ? 'Save Batch Changes / बदलाव सुरक्षित करें' : 'Confirm Production / उत्पादन पूरा करें'}
                 </button>
               </div>
             </form>
