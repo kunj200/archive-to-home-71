@@ -1,4 +1,5 @@
 // @ts-nocheck -- imported as-is from the original project (written for a looser TypeScript config)
+import { calculatePurchaseTotals } from '../../utils/purchaseTotals';
 import React, { useState } from 'react';
 import { useData } from '../../context/DataContext';
 import { MaterialPicker } from '../purchase/MaterialPicker';
@@ -36,7 +37,7 @@ export const RawMaterialPurchaseView: React.FC = () => {
     businessProfile,
     addMaterial,
     addPurchase,
-    updatePurchase,
+    updatePurchaseBill,
     recordMultiItemPurchase,
     deletePurchase,
     recordSupplierPayment,
@@ -174,6 +175,22 @@ export const RawMaterialPurchaseView: React.FC = () => {
   const [editAmountPaid, setEditAmountPaid] = useState<number | ''>(0);
   const [editNotes, setEditNotes] = useState('');
   const [editLines, setEditLines] = useState<PurchaseItem[]>([]);
+  const [editBillDiscountType, setEditBillDiscountType] = useState<'FIXED' | 'PERCENTAGE'>('FIXED');
+  const [editBillDiscountValue, setEditBillDiscountValue] = useState<number | ''>('');
+  const [editAdditionalCharges, setEditAdditionalCharges] = useState<number | ''>('');
+  const lineDiscountValue = (it: PurchaseItem) =>
+    it.itemDiscountType === 'PERCENTAGE' ? (it.itemDiscountPercent || 0) : (it.itemDiscount || 0);
+  const editTotals = calculatePurchaseTotals({
+    lines: editLines.map((it) => ({ quantity: it.quantity, rate: it.rate, discountType: it.itemDiscountType || 'FIXED', discountValue: lineDiscountValue(it) })),
+    billDiscountType: editBillDiscountType,
+    billDiscountValue: Number(editBillDiscountValue) || 0,
+    taxPercent: editingPurchase?.taxPercent || 0,
+    additionalCharges: Number(editAdditionalCharges) || 0,
+    amountPaid: typeof editAmountPaid === 'number' ? editAmountPaid : 0,
+    settlementDiscountTotal: editingPurchase?.settlementDiscountTotal || 0,
+  });
+  const editDerivedStatus: 'PAID' | 'PARTIAL' | 'CREDIT' =
+    editTotals.balanceDue <= 0 ? 'PAID' : editTotals.amountPaid > 0 ? 'PARTIAL' : 'CREDIT';
 
   // Helper to safely get all items from a purchase bill
   const getPurchaseItems = (p: Purchase): PurchaseItem[] => {
@@ -373,7 +390,11 @@ export const RawMaterialPurchaseView: React.FC = () => {
     setEditPaymentMode(p.paymentMode || 'CREDIT');
     setEditAmountPaid(p.amountPaid !== undefined ? p.amountPaid : 0);
     setEditNotes(p.notes || '');
-    setEditLines(getPurchaseItems(p));
+    setEditLines(getPurchaseItems(p).map((it) => ({ ...it, itemDiscountType: it.itemDiscountType || 'FIXED' })));
+    const bType = p.billDiscountType || 'FIXED';
+    setEditBillDiscountType(bType);
+    setEditBillDiscountValue(bType === 'PERCENTAGE' ? (p.billDiscountPercent ?? '') : (p.billDiscount || ''));
+    setEditAdditionalCharges(p.additionalCharges || '');
   };
 
   const handleMultiSubmit = async (e: React.FormEvent) => {
@@ -470,51 +491,49 @@ export const RawMaterialPurchaseView: React.FC = () => {
 
     setSubmitting(true);
     try {
-      const subtotal = editLines.reduce((s, it) => s + (it.amount || it.quantity * it.rate), 0);
-      const paid = typeof editAmountPaid === 'number' ? editAmountPaid : 0;
-      const totalAmount = subtotal;
-      const balanceDue = Math.max(0, totalAmount - paid);
-
-      const totalQty = editLines.reduce((s, it) => s + (it.quantity || 0), 0);
+      const t = editTotals;
+      const items: PurchaseItem[] = editLines.map((it, i) => ({
+        ...it,
+        amount: t.lineResults[i].amount,
+        itemDiscount: t.lineResults[i].discount,
+        itemDiscountType: it.itemDiscountType || 'FIXED',
+        itemDiscountPercent: it.itemDiscountType === 'PERCENTAGE' ? (it.itemDiscountPercent || 0) : undefined,
+        lineTotal: t.lineResults[i].lineTotal,
+      }));
+      const totalQty = items.reduce((s, it) => s + (it.quantity || 0), 0);
       const itemSummary =
-        editLines.length === 1
-          ? editLines[0].materialName
-          : `${editLines.length} Items (${editLines.map((it) => it.materialName).slice(0, 2).join(', ')}${editLines.length > 2 ? '...' : ''})`;
-
-      await updatePurchase(editingPurchase.id, {
+        items.length === 1
+          ? items[0].materialName
+          : `${items.length} Items (${items.map((it) => it.materialName).slice(0, 2).join(', ')}${items.length > 2 ? '...' : ''})`;
+      const changes: Partial<Purchase> = {
         billNo: editBillNo.trim(),
         date: editDate,
         vendorName: editVendorName.trim(),
-        paymentStatus: editPaymentStatus,
+        paymentStatus: editDerivedStatus,
         paymentMode: editPaymentMode,
-        amountPaid: paid,
-        balanceDue,
-        totalAmount,
-        subtotal,
+        amountPaid: t.amountPaid,
+        balanceDue: t.balanceDue,
+        grossAmount: t.gross,
+        itemDiscountTotal: t.itemDiscountTotal,
+        billDiscount: t.billDiscount,
+        billDiscountType: editBillDiscountType,
+        billDiscountPercent: editBillDiscountType === 'PERCENTAGE' ? (Number(editBillDiscountValue) || 0) : null as any,
+        totalDiscount: t.totalDiscount,
+        additionalCharges: t.additionalCharges,
+        finalPayable: t.finalPayable,
+        totalAmount: t.finalPayable,
+        subtotal: t.subtotal,
         quantity: totalQty,
         materialName: itemSummary,
         notes: editNotes.trim(),
-        items: editLines,
-      });
+        items,
+      };
+
+      await updatePurchaseBill(editingPurchase.id, changes);
 
       setEditingPurchase(null);
       if (viewingPurchase && viewingPurchase.id === editingPurchase.id) {
-        setViewingPurchase({
-          ...viewingPurchase,
-          billNo: editBillNo.trim(),
-          date: editDate,
-          vendorName: editVendorName.trim(),
-          paymentStatus: editPaymentStatus,
-          paymentMode: editPaymentMode,
-          amountPaid: paid,
-          balanceDue,
-          totalAmount,
-          subtotal,
-          quantity: totalQty,
-          materialName: itemSummary,
-          notes: editNotes.trim(),
-          items: editLines,
-        });
+        setViewingPurchase({ ...viewingPurchase, ...changes });
       }
     } catch (err) {
       console.error('Error updating purchase bill:', err);
@@ -1265,11 +1284,122 @@ export const RawMaterialPurchaseView: React.FC = () => {
                         />
                       </div>
 
-                      <div className="w-24 text-right font-black text-emerald-800 shrink-0">
-                        {formatINR(it.amount || it.quantity * it.rate)}
+                      <div className="w-full sm:w-32 flex items-center gap-1">
+                        <select
+                          aria-label="Item discount type"
+                          value={it.itemDiscountType || 'FIXED'}
+                          onChange={(e) => {
+                            const updated = [...editLines];
+                            updated[idx] = { ...updated[idx], itemDiscountType: e.target.value as any, itemDiscount: 0, itemDiscountPercent: 0 };
+                            setEditLines(updated);
+                          }}
+                          className="px-1 py-1.5 rounded-lg border border-slate-300 font-bold bg-white"
+                        >
+                          <option value="FIXED">₹</option>
+                          <option value="PERCENTAGE">%</option>
+                        </select>
+                        <input
+                          type="number"
+                          step="any"
+                          min="0"
+                          aria-label="Item discount"
+                          placeholder="Disc."
+                          value={lineDiscountValue(it) || ''}
+                          onChange={(e) => {
+                            const val = Math.max(0, Number(e.target.value) || 0);
+                            const updated = [...editLines];
+                            updated[idx] = it.itemDiscountType === 'PERCENTAGE'
+                              ? { ...updated[idx], itemDiscountPercent: val }
+                              : { ...updated[idx], itemDiscount: val };
+                            setEditLines(updated);
+                          }}
+                          className="w-full min-w-0 px-2 py-1.5 rounded-lg border border-slate-300 font-bold text-center"
+                        />
+                      </div>
+
+                      <div className="w-24 text-right shrink-0">
+                        <div className="font-black text-emerald-800">{formatINR(editTotals.lineResults[idx]?.lineTotal ?? 0)}</div>
+                        {(editTotals.lineResults[idx]?.discount || 0) > 0 && (
+                          <div className="text-[10px] text-slate-400 line-through">{formatINR(editTotals.lineResults[idx].amount)}</div>
+                        )}
                       </div>
                     </div>
                   ))}
+                </div>
+              </div>
+
+              {/* Bill-level Discount & Charges */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
+                    Bill Discount / बिल छूट
+                  </label>
+                  <div className="flex gap-1">
+                    <select
+                      aria-label="Bill discount type"
+                      value={editBillDiscountType}
+                      onChange={(e) => { setEditBillDiscountType(e.target.value as any); setEditBillDiscountValue(''); }}
+                      className="px-2 py-2 rounded-xl border border-slate-300 text-xs font-bold bg-white"
+                    >
+                      <option value="FIXED">₹ Fixed</option>
+                      <option value="PERCENTAGE">% Percent</option>
+                    </select>
+                    <input
+                      type="number"
+                      step="any"
+                      min="0"
+                      aria-label="Bill discount"
+                      value={editBillDiscountValue}
+                      onChange={(e) => setEditBillDiscountValue(e.target.value === '' ? '' : Math.max(0, Number(e.target.value)))}
+                      placeholder="0"
+                      className="w-full min-w-0 px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold"
+                    />
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
+                    Additional Charges (₹) {editingPurchase.additionalChargesNotes ? `· ${editingPurchase.additionalChargesNotes}` : ''}
+                  </label>
+                  <input
+                    type="number"
+                    step="any"
+                    min="0"
+                    aria-label="Additional charges"
+                    value={editAdditionalCharges}
+                    onChange={(e) => setEditAdditionalCharges(e.target.value === '' ? '' : Math.max(0, Number(e.target.value)))}
+                    placeholder="0"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold"
+                  />
+                </div>
+              </div>
+
+              <div className="rounded-2xl border border-emerald-100 bg-emerald-50/60 p-3 text-xs space-y-1" data-testid="edit-bill-summary">
+                {[
+                  ['Gross Subtotal', editTotals.gross],
+                  ['Item Discount Total', -editTotals.itemDiscountTotal],
+                  ['Bill-level Discount', -editTotals.billDiscount],
+                  ['Total Discount', -editTotals.totalDiscount],
+                  ...(editTotals.taxAmount ? [['Tax', editTotals.taxAmount]] : []),
+                  ['Additional Charges', editTotals.additionalCharges],
+                ].map(([label, val]) => (
+                  <div key={label as string} className="flex justify-between gap-2 text-slate-600">
+                    <span>{label}</span>
+                    <span className="font-bold">{formatINR(val as number)}</span>
+                  </div>
+                ))}
+                <div className="flex justify-between gap-2 pt-1 border-t border-emerald-200 font-black text-emerald-900">
+                  <span>Final Payable</span><span>{formatINR(editTotals.finalPayable)}</span>
+                </div>
+                <div className="flex justify-between gap-2 text-slate-600">
+                  <span>Amount Paid</span><span className="font-bold">{formatINR(editTotals.amountPaid)}</span>
+                </div>
+                {(editingPurchase.settlementDiscountTotal || 0) > 0 && (
+                  <div className="flex justify-between gap-2 text-slate-600">
+                    <span>Settlement Discount</span><span className="font-bold">{formatINR(-(editingPurchase.settlementDiscountTotal || 0))}</span>
+                  </div>
+                )}
+                <div className="flex justify-between gap-2 font-black text-rose-700">
+                  <span>Balance Due</span><span>{formatINR(editTotals.balanceDue)}</span>
                 </div>
               </div>
 
@@ -1280,7 +1410,9 @@ export const RawMaterialPurchaseView: React.FC = () => {
                     Payment Status
                   </label>
                   <select
-                    value={editPaymentStatus}
+                    value={editDerivedStatus}
+                    disabled
+                    title="Set automatically from Amount Paid and Balance Due"
                     onChange={(e) => setEditPaymentStatus(e.target.value as any)}
                     className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-semibold bg-white"
                   >

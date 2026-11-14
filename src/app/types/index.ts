@@ -138,6 +138,8 @@ export interface PurchaseItem {
   rate: number;
   amount: number;
   itemDiscount?: number; // Optional item-specific discount
+  itemDiscountType?: 'FIXED' | 'PERCENTAGE';
+  itemDiscountPercent?: number;
   lineTotal?: number; // amount - (itemDiscount || 0)
   isPatti?: boolean;
   pattiCategory?: string;
@@ -279,6 +281,8 @@ export interface ProductionBatch {
   unitCost: number; // per box
   notes?: string;
   createdAt: string;
+  updatedAt?: string;
+  editHistory?: { editedAt: string; previous: { date: string; productId: string; productName: string; quantityProduced: number; karigarName?: string } }[];
 
   // Consumed materials audit log for this batch
   materialsConsumed?: {

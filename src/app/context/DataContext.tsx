@@ -1,5 +1,5 @@
 // @ts-nocheck -- imported as-is from the original project (written for a looser TypeScript config)
-import React, { createContext, useContext, useEffect, useState, useMemo } from 'react';
+import React, { createContext, useContext, useEffect, useState, useMemo, useRef } from 'react';
 import {
   collection,
   query,
@@ -39,6 +39,7 @@ import {
 } from '../types';
 import { getTodayDate } from '../utils/formatters';
 import { calculateMaterialStockValue, calculatePurchaseCostState } from '../utils/inventoryCalculations';
+import { planConsumptionEdit, planFinishedStockEdit, toStockUnits } from '../utils/productionEdit';
 
 interface DataContextType {
   materials: Material[];
@@ -70,6 +71,7 @@ interface DataContextType {
   // Purchase Actions
   addPurchase: (data: Omit<Purchase, 'id' | 'userId' | 'createdAt'>) => Promise<string>;
   updatePurchase: (id: string, data: Partial<Purchase>) => Promise<void>;
+  updatePurchaseBill: (id: string, data: Partial<Purchase>) => Promise<void>;
   deletePurchase: (id: string) => Promise<void>;
   recordMultiItemPurchase: (data: {
     vendorName: string;
@@ -165,6 +167,10 @@ interface DataContextType {
       allowNegativeStock?: boolean;
     }
   ) => Promise<string>;
+  updateProductionBatch: (
+    id: string,
+    data: Omit<ProductionBatch, 'id' | 'userId' | 'createdAt'> & { allowNegativeStock?: boolean }
+  ) => Promise<void>;
 
   // Sales Actions
   recordSale: (data: Omit<Sale, 'id' | 'userId' | 'createdAt'>) => Promise<string>;
@@ -551,6 +557,40 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
         ...data,
         updatedAt: new Date().toISOString(),
       });
+    } catch (err) {
+      handleFirestoreError(err, OperationType.UPDATE, `purchases/${id}`);
+      throw err;
+    }
+  };
+
+  const updatePurchaseBill = async (id: string, data: Partial<Purchase>) => {
+    if (!user) throw new Error('User not authenticated');
+    const existing = purchases.find((p) => p.id === id);
+    if (!existing) throw new Error('Purchase bill not found');
+    const now = new Date().toISOString();
+    const oldFinal = existing.finalPayable ?? existing.totalAmount ?? 0;
+    const newFinal = data.finalPayable ?? data.totalAmount ?? oldFinal;
+    const oldPaid = existing.amountPaid || 0;
+    const newPaid = data.amountPaid ?? oldPaid;
+    const oldDisc = existing.totalDiscount || 0;
+    const newDisc = data.totalDiscount ?? oldDisc;
+    const oldBal = existing.balanceDue || 0;
+    const newBal = data.balanceDue ?? oldBal;
+    try {
+      const batch = writeBatch(db);
+      // Same document is updated; payments history and stock movements are left untouched.
+      batch.update(doc(db, 'purchases', id), { ...data, updatedAt: now });
+      const supplierId = data.supplierId ?? existing.supplierId;
+      if (supplierId && (newFinal !== oldFinal || newPaid !== oldPaid || newDisc !== oldDisc || newBal !== oldBal)) {
+        batch.update(doc(db, 'suppliers', supplierId), {
+          totalPurchased: increment(newFinal - oldFinal),
+          totalPaid: increment(newPaid - oldPaid),
+          balanceDue: increment(newBal - oldBal),
+          totalDiscountsReceived: increment(newDisc - oldDisc),
+          updatedAt: now,
+        });
+      }
+      await batch.commit();
     } catch (err) {
       handleFirestoreError(err, OperationType.UPDATE, `purchases/${id}`);
       throw err;
@@ -1896,6 +1936,106 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
+  const productionEditsInFlight = useRef(new Set<string>());
+  const updateProductionBatch = async (
+    id: string,
+    data: Omit<ProductionBatch, 'id' | 'userId' | 'createdAt'> & { allowNegativeStock?: boolean }
+  ) => {
+    if (!user) throw new Error('User not authenticated');
+    if (productionEditsInFlight.current.has(id)) return; // ignore repeated Save clicks
+    const old = productionBatches.find((b) => b.id === id);
+    if (!old) throw new Error('Production batch not found');
+    const { allowNegativeStock, ...fields } = data;
+    const newLines = fields.materialsConsumed || [];
+
+    for (const line of newLines) {
+      const mat = materials.find((m) => m.id === line.materialId);
+      const isPatti = mat?.isPatti || mat?.category === 'PATTI' || line.role === 'PATTI';
+      if (isPatti && line.quantity > 0 && (!mat?.piecesPerKg || mat.piecesPerKg <= 0)) {
+        throw new Error(`उत्पादन रोका गया (Production Blocked): "${line.materialName}" का 1 KG में Pieces रूपांतरण सेट नहीं है। कृपया पट्टी मास्टर में रूपांतरण दर्ज करें।`);
+      }
+    }
+
+    // Original movements written when this batch was recorded.
+    const isBatchEntry = (l: StockLedger) => l.referenceNo === old.batchNumber && l.date === old.date;
+    const oldMatLedger = stockLedger.filter((l) => isBatchEntry(l) && l.itemType === 'MATERIAL' && l.type === 'OUT' && (l.notes || '').startsWith(`Consumed in batch ${old.batchNumber}`));
+    const oldBoxLedger = stockLedger.filter((l) => isBatchEntry(l) && l.itemType === 'BOX' && l.type === 'IN' && l.itemId === old.productId && (l.notes || '').startsWith('Production Batch'));
+    let oldConsumed = new Map<string, number>();
+    if (oldMatLedger.length > 0) {
+      for (const l of oldMatLedger) oldConsumed.set(l.itemId, Math.round(((oldConsumed.get(l.itemId) || 0) + l.quantity) * 1000) / 1000);
+    } else {
+      oldConsumed = toStockUnits(old.materialsConsumed || [], materials as any);
+    }
+    const newConsumed = toStockUnits(newLines, materials as any);
+    const matPlan = planConsumptionEdit(oldConsumed, newConsumed, materials as any);
+    const boxPlan = planFinishedStockEdit(old.productId, old.quantityProduced, fields.productId, fields.quantityProduced, products as any);
+
+    if (!allowNegativeStock && matPlan.shortages.length > 0) {
+      throw new Error('स्टॉक की कमी (Insufficient Stock): ' + matPlan.shortages.map((s) => `"${s.name}" उपलब्ध ${s.available} ${s.unit}, आवश्यक ${s.required} ${s.unit}, कमी ${s.shortBy} ${s.unit}`).join('; '));
+    }
+    if (boxPlan.shortages.length > 0) {
+      throw new Error('तैयार डिब्बा स्टॉक की कमी (Finished boxes already sold/dispatched): ' + boxPlan.shortages.map((s) => `"${s.name}" उपलब्ध ${s.available} PCS, घटाना ${s.required} PCS, कमी ${s.shortBy} PCS`).join('; '));
+    }
+
+    productionEditsInFlight.current.add(id);
+    const now = new Date().toISOString();
+    try {
+      const batch = writeBatch(db);
+      batch.update(doc(db, 'production_batches', id), {
+        ...fields,
+        updatedAt: now,
+        editHistory: [
+          ...(old.editHistory || []),
+          { editedAt: now, previous: { date: old.date, productId: old.productId, productName: old.productName, quantityProduced: old.quantityProduced, karigarName: old.karigarName } },
+        ],
+      });
+
+      for (const [prodId, delta] of boxPlan.deltas) {
+        batch.update(doc(db, 'products', prodId), { currentStock: increment(delta), updatedAt: now });
+      }
+      for (const [matId, delta] of matPlan.deltas) {
+        batch.update(doc(db, 'materials', matId), { currentStock: increment(delta), updatedAt: now });
+      }
+
+      // Replace this batch's ledger movements so history shows one set, on the revised date.
+      for (const l of [...oldMatLedger, ...oldBoxLedger]) batch.delete(doc(db, 'stock_ledger', l.id));
+      const newProd = products.find((p) => p.id === fields.productId);
+      const boxAfter = (newProd?.currentStock || 0) + (boxPlan.deltas.get(fields.productId) || 0);
+      const boxLedgerId = oldBoxLedger[0]?.id || createId();
+      batch.set(doc(db, 'stock_ledger', boxLedgerId), {
+        id: boxLedgerId, userId: user.uid, itemType: 'BOX', itemId: fields.productId, itemName: fields.productName,
+        date: fields.date, type: 'IN', quantity: fields.quantityProduced, unit: 'PCS', balanceAfter: boxAfter,
+        referenceNo: fields.batchNumber, notes: `Production Batch completed by ${fields.karigarName || 'Team'} (edited)`,
+        createdAt: oldBoxLedger[0]?.createdAt || now,
+      } as StockLedger);
+      for (const [matId, qty] of newConsumed) {
+        if (!(qty > 0)) continue;
+        const mat = materials.find((m) => m.id === matId);
+        const line = newLines.find((l) => l.materialId === matId);
+        const isPatti = mat?.isPatti || mat?.category === 'PATTI' || line?.role === 'PATTI';
+        const reuse = oldMatLedger.find((l) => l.itemId === matId);
+        const ledgerId = reuse?.id || createId();
+        const after = Math.round(((mat?.currentStock || 0) + (matPlan.deltas.get(matId) || 0)) * 1000) / 1000;
+        batch.set(doc(db, 'stock_ledger', ledgerId), {
+          id: ledgerId, userId: user.uid, itemType: 'MATERIAL', itemId: matId, itemName: line?.materialName || mat?.name || 'Material',
+          date: fields.date, type: 'OUT', quantity: qty, unit: isPatti ? 'KG' : (line?.unit || mat?.unit || 'PCS'), balanceAfter: Math.max(0, after),
+          referenceNo: fields.batchNumber,
+          notes: isPatti
+            ? `Consumed in batch ${fields.batchNumber}: ${qty} KG (≈ ${line?.quantity} PCS @ ${mat?.piecesPerKg} pcs/kg for ${fields.quantityProduced} ${newProd?.name || 'Boxes'}) (edited)`
+            : `Consumed in batch ${fields.batchNumber} (${fields.quantityProduced} ${newProd?.name || 'Boxes'}) (edited)`,
+          createdAt: reuse?.createdAt || now,
+        } as StockLedger);
+      }
+
+      await batch.commit();
+    } catch (err) {
+      handleFirestoreError(err, OperationType.UPDATE, `production_batches/${id}`);
+      throw err;
+    } finally {
+      productionEditsInFlight.current.delete(id);
+    }
+  };
+
   // ===================== SALES MANAGEMENT =====================
   const recordSale = async (data: Omit<Sale, 'id' | 'userId' | 'createdAt'>) => {
     if (!user) throw new Error('User not authenticated');
@@ -2437,6 +2577,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
         addPurchase,
         updatePurchase,
+        updatePurchaseBill,
         deletePurchase,
         recordMultiItemPurchase,
 
@@ -2462,6 +2603,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
         deleteBOM,
 
         recordProductionBatch,
+        updateProductionBatch,
         recordSale,
 
         addCustomer,

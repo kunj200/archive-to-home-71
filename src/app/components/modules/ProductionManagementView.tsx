@@ -3,7 +3,7 @@ import React, { useState } from 'react';
 import { useData } from '../../context/DataContext';
 import { formatINR, formatIndianNumber, formatDate, getTodayDate } from '../../utils/formatters';
 import { ProductionBatch } from '../../types';
-import { Factory, Plus, Search, Calendar, CheckCircle2, AlertCircle, AlertTriangle, ArrowRight, User } from 'lucide-react';
+import { Factory, Plus, Search, Calendar, CheckCircle2, AlertCircle, AlertTriangle, ArrowRight, User, Edit2 } from 'lucide-react';
 
 export const ProductionManagementView: React.FC = () => {
   const {
@@ -13,7 +13,12 @@ export const ProductionManagementView: React.FC = () => {
     materials,
     workers,
     recordProductionBatch,
+    updateProductionBatch,
+    stockLedger,
   } = useData();
+  const [editingBatch, setEditingBatch] = useState<ProductionBatch | null>(null);
+  // Stock (in material stock units) that the batch being edited will give back before re-consuming.
+  const [restoredStock, setRestoredStock] = useState<Map<string, number>>(new Map());
 
   const [search, setSearch] = useState('');
   const [showAddModal, setShowAddModal] = useState(false);
@@ -41,7 +46,8 @@ export const ProductionManagementView: React.FC = () => {
     formulaQty: number;
   }
 
-  const [consumedItems, setConsumedItems] = useState<ConsumedComponent[]>([]);
+  const [consumedItems, setConsumedItemsState] = useState<ConsumedComponent[]>([]);
+  const setConsumedItems = setConsumedItemsState;
   const [overrideNegativeStock, setOverrideNegativeStock] = useState(false);
 
   // Selected Product & BOM
@@ -54,7 +60,23 @@ export const ProductionManagementView: React.FC = () => {
 
   // Helper to load and calculate default recipe items
   // Helper to load and calculate default recipe items
-  const loadComponentsForProduct = (prodId: string, batchQty: number) => {
+  const loadComponentsForProduct = (
+    prodId: string,
+    batchQty: number,
+    restore: Map<string, number> = restoredStock,
+    saved?: ProductionBatch['materialsConsumed'],
+  ) => {
+    const setConsumedItems = (items: ConsumedComponent[]) => {
+      const adjusted = items.map((it) => {
+        const mat = materials.find((m) => m.id === it.materialId);
+        const back = restore.get(it.materialId) || 0;
+        const isPatti = mat?.isPatti || mat?.category === 'PATTI' || it.role === 'PATTI';
+        const extra = isPatti ? (mat?.piecesPerKg ? Math.round(back * mat.piecesPerKg) : 0) : back;
+        const savedLine = saved?.find((x) => x.materialId === it.materialId);
+        return { ...it, availableStock: it.availableStock + extra, quantity: savedLine ? savedLine.quantity : it.quantity };
+      });
+      setConsumedItemsState(adjusted);
+    };
     const prod = products.find((p) => p.id === prodId);
     const bom = boms.find((b) => b.productId === prodId || (prod && b.id === prod?.bomId));
 
@@ -212,7 +234,37 @@ export const ProductionManagementView: React.FC = () => {
     setKarigarName(workers[0]?.name || '');
     setNotes('');
     setOverrideNegativeStock(false);
-    loadComponentsForProduct(defaultProdId, 1000);
+    setEditingBatch(null);
+    const none = new Map<string, number>();
+    setRestoredStock(none);
+    loadComponentsForProduct(defaultProdId, 1000, none);
+    setShowAddModal(true);
+  };
+
+  const handleOpenEdit = (b: ProductionBatch) => {
+    // Quantities this batch originally took out of stock (from its ledger entries).
+    const restore = new Map<string, number>();
+    stockLedger
+      .filter((l) => l.referenceNo === b.batchNumber && l.date === b.date && l.itemType === 'MATERIAL' && l.type === 'OUT' && (l.notes || '').startsWith(`Consumed in batch ${b.batchNumber}`))
+      .forEach((l) => restore.set(l.itemId, (restore.get(l.itemId) || 0) + l.quantity));
+    if (restore.size === 0) {
+      (b.materialsConsumed || []).forEach((c) => {
+        const mat = materials.find((m) => m.id === c.materialId);
+        const isPatti = mat?.isPatti || mat?.category === 'PATTI' || c.role === 'PATTI';
+        const q = isPatti ? (mat?.piecesPerKg ? Math.round((c.quantity / mat.piecesPerKg) * 1000) / 1000 : 0) : c.quantity;
+        restore.set(c.materialId, (restore.get(c.materialId) || 0) + q);
+      });
+    }
+    setEditingBatch(b);
+    setRestoredStock(restore);
+    setProductId(b.productId);
+    setQuantityProduced(b.quantityProduced);
+    setDate(b.date);
+    setBatchNumber(b.batchNumber);
+    setKarigarName(b.karigarName || '');
+    setNotes(b.notes || '');
+    setOverrideNegativeStock(false);
+    loadComponentsForProduct(b.productId, b.quantityProduced, restore, b.materialsConsumed);
     setShowAddModal(true);
   };
 
@@ -234,9 +286,10 @@ export const ProductionManagementView: React.FC = () => {
       return;
     }
 
+    if (submitting) return;
     setSubmitting(true);
     try {
-      await recordProductionBatch({
+      await (editingBatch ? (payload: any) => updateProductionBatch(editingBatch.id, payload) : recordProductionBatch)({
         batchNumber: batchNumber.trim(),
         date,
         productId,
@@ -258,6 +311,7 @@ export const ProductionManagementView: React.FC = () => {
         allowNegativeStock: overrideNegativeStock,
       });
       setShowAddModal(false);
+      setEditingBatch(null);
     } catch (err: any) {
       alert(err.message || 'Error recording production batch');
       console.error(err);
@@ -406,6 +460,15 @@ export const ProductionManagementView: React.FC = () => {
                     {formatINR((batch.totalMaterialCost || 0) + (batch.totalLabourCost || 0))}
                   </div>
                 </div>
+
+                <button
+                  type="button"
+                  onClick={() => handleOpenEdit(batch)}
+                  aria-label={`Edit batch ${batch.batchNumber}`}
+                  className="ml-1 w-8 h-8 rounded-xl bg-white border border-slate-200 text-slate-600 hover:text-emerald-800 hover:border-emerald-300 flex items-center justify-center cursor-pointer shrink-0"
+                >
+                  <Edit2 className="w-3.5 h-3.5" />
+                </button>
               </div>
             </div>
           ))}
@@ -424,7 +487,7 @@ export const ProductionManagementView: React.FC = () => {
             <div className="flex items-center justify-between pb-4 border-b border-slate-100">
               <div>
                 <h3 className="font-extrabold text-lg text-slate-900">
-                  New Production Run / नया उत्पादन बैच
+                  {editingBatch ? 'Edit Production Batch / बैच संपादन' : 'New Production Run / नया उत्पादन बैच'}
                 </h3>
                 <p className="text-xs text-slate-500">डिब्बा मॉडल व संख्या दर्ज करें</p>
               </div>
@@ -735,7 +798,7 @@ export const ProductionManagementView: React.FC = () => {
                     ? '⚠️ पट्टी रूपांतरण सेट करें (उत्पादन ब्लॉक)'
                     : hasInsufficientStock && !overrideNegativeStock
                     ? 'Fix Insufficient Stock'
-                    : 'Confirm Production / उत्पादन पूरा करें'}
+                    : editingBatch ? 'Save Batch Changes / बदलाव सुरक्षित करें' : 'Confirm Production / उत्पादन पूरा करें'}
                 </button>
               </div>
             </form>
