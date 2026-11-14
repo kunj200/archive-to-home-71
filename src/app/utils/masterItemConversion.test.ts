@@ -69,11 +69,12 @@ describe('master item type conversion', () => {
 
     expect(back.materials).toHaveLength(1);
     expect(back.products).toHaveLength(0);
-    expect(back.materials[0].id).toBe(raw.id);
-    expect(back.materials[0].currentStock).toBe(25.5);
-    expect(back.materials[0].size).toBe('1 KG');
-    expect(back.materials[0].salePrice).toBe(12.35);
-    expect(back.materials[0].masterTypeHistory).toHaveLength(2);
+    const restored = back.materials[0]!;
+    expect(restored.id).toBe(raw.id);
+    expect(restored.currentStock).toBe(25.5);
+    expect(restored.size).toBe('1 KG');
+    expect(restored.salePrice).toBe(12.35);
+    expect(restored.masterTypeHistory).toHaveLength(2);
   });
 
   it('stops instead of converting when the same ID already exists in both collections', () => {

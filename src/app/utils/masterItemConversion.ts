@@ -33,6 +33,8 @@ export interface MasterItemRecord {
   isActive?: boolean;
   hsnCode?: string;
   notes?: string;
+  piecesPerKg?: number;
+  materialRole?: string;
   createdAt: string;
   updatedAt?: string;
   masterType?: MasterItemType;
