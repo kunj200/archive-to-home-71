@@ -4,22 +4,17 @@ import { useAuth } from '../../context/AuthContext';
 import {
   Settings,
   Building2,
-  Sparkles,
   Download,
   Save,
   CheckCircle2,
   ShieldCheck,
   CreditCard,
-  QrCode,
-  Smartphone,
 } from 'lucide-react';
-import confetti from 'canvas-confetti';
 
 export const SettingsView: React.FC = () => {
   const {
     businessProfile,
     updateBusinessProfile,
-    seedInitialData,
     materials,
     products,
     boms,
@@ -35,7 +30,6 @@ export const SettingsView: React.FC = () => {
   const { user } = useAuth();
 
   const [saving, setSaving] = useState(false);
-  const [seeding, setSeeding] = useState(false);
   const [savedSuccess, setSavedSuccess] = useState(false);
 
   // Form State
@@ -94,36 +88,6 @@ export const SettingsView: React.FC = () => {
     }
   };
 
-  const handleSeedData = async () => {
-    if (
-      !confirm(
-        'Load realistic sample factory data? This will add sample duplex boards, foil, glue, 500g Kaju Katli boxes, 1kg Mithai boxes, recipes, karigars, and bills.'
-      )
-    ) {
-      return;
-    }
-
-    setSeeding(true);
-    try {
-      await seedInitialData();
-      try {
-        confetti({
-          particleCount: 80,
-          spread: 60,
-          origin: { y: 0.6 },
-        });
-      } catch {
-        // ignore
-      }
-      alert('Sweet box factory sample data loaded successfully! / डेटा सफलतापूर्वक लोड हुआ');
-    } catch (err) {
-      console.error(err);
-      alert('Error loading sample data.');
-    } finally {
-      setSeeding(false);
-    }
-  };
-
   const handleExportBackup = () => {
     const backupData = {
       exportedAt: new Date().toISOString(),
@@ -161,7 +125,7 @@ export const SettingsView: React.FC = () => {
             <span>Factory Settings & Profile / सेटिंग्स व डेटा</span>
           </h2>
           <p className="text-xs lg:text-sm text-slate-500 mt-0.5">
-            फ़ैक्टरी का नाम, जीएसटी नंबर, बैंक विवरण, डेटा बैकअप और डेमो डेटा लोड करें
+            फ़ैक्टरी का नाम, जीएसटी नंबर, बैंक विवरण और डेटा बैकअप प्रबंधित करें
           </p>
         </div>
 
@@ -439,7 +403,7 @@ export const SettingsView: React.FC = () => {
           <span>System Information & Real-time Cloud Architecture</span>
         </div>
         <p className="text-[11px] leading-relaxed">
-          • <strong>Firebase Firestore</strong> is configured as the active single source of truth. All stock deductions, purchase bills, and production batches are committed in atomic batches.
+          • <strong>Cloud Database</strong> is configured as the active single source of truth. All stock deductions, purchase bills, and production batches are committed in atomic batches.
         </p>
         <p className="text-[11px] leading-relaxed">
           • <strong>Single Account Sync:</strong> Use the exact same email and password ({user?.email}) on your Android/iOS mobile phone browser or installed PWA and desktop PC for 100% unified real-time synchronization.

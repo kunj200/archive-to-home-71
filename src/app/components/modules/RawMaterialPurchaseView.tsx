@@ -1026,8 +1026,8 @@ export const RawMaterialPurchaseView: React.FC = () => {
                   </span>
                 </div>
 
-                <div className="border border-slate-200 rounded-2xl overflow-hidden shadow-xs">
-                  <table className="w-full border-collapse text-xs">
+                <div className="responsive-table max-w-full border border-slate-200 rounded-2xl overflow-x-auto shadow-xs">
+                  <table className="w-full min-w-[560px] border-collapse text-xs">
                     <thead>
                       <tr className="bg-slate-100 text-slate-700 font-bold uppercase text-[10px]">
                         <th className="p-2.5 text-center w-10">#</th>
@@ -1129,8 +1129,8 @@ export const RawMaterialPurchaseView: React.FC = () => {
                   <span className="font-bold text-xs uppercase tracking-wider text-slate-700">
                     Payment History / भुगतान विवरण ({viewingPurchase.payments.length}):
                   </span>
-                  <div className="border border-slate-200 rounded-xl overflow-hidden">
-                    <table className="w-full text-left text-xs">
+                  <div className="responsive-table max-w-full border border-slate-200 rounded-xl overflow-x-auto">
+                    <table className="w-full min-w-[480px] text-left text-xs">
                       <thead className="bg-slate-100 text-slate-600 font-bold text-[10px]">
                         <tr>
                           <th className="p-2">Date</th>
@@ -1162,8 +1162,8 @@ export const RawMaterialPurchaseView: React.FC = () => {
                   <span className="font-bold text-xs uppercase tracking-wider text-emerald-900">
                     Settlement Discounts / प्राप्त छूट इतिहास:
                   </span>
-                  <div className="border border-emerald-200 bg-emerald-50/50 rounded-xl overflow-hidden">
-                    <table className="w-full text-left text-xs">
+                  <div className="responsive-table max-w-full border border-emerald-200 bg-emerald-50/50 rounded-xl overflow-x-auto">
+                    <table className="w-full min-w-[420px] text-left text-xs">
                       <thead className="bg-emerald-100/60 text-emerald-900 font-bold text-[10px]">
                         <tr>
                           <th className="p-2">Date</th>
