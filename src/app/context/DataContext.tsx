@@ -2048,7 +2048,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
         updatedAt: now,
         editHistory: [
           ...(old.editHistory || []),
-          { editedAt: now, previous: { date: old.date, productId: old.productId, productName: old.productName, quantityProduced: old.quantityProduced, karigarName: old.karigarName } },
+          { editedAt: now, previous: { date: old.date, productId: old.productId, productName: old.productName, quantityProduced: old.quantityProduced, karigarId: old.karigarId, karigarName: old.karigarName } },
         ],
       });
 

@@ -3,6 +3,7 @@ import React, { useState } from 'react';
 import { useData } from '../../context/DataContext';
 import { formatINR, formatIndianNumber, formatDate, getTodayDate } from '../../utils/formatters';
 import { ProductionBatch } from '../../types';
+import { getActiveProductionWorkers, getSavedProductionWorkerId, getSelectedProductionWorker } from '../../utils/productionWorkers';
 import { Factory, Plus, Search, Calendar, CheckCircle2, AlertCircle, AlertTriangle, ArrowRight, User, Edit2 } from 'lucide-react';
 
 export const ProductionManagementView: React.FC = () => {
@@ -32,8 +33,13 @@ export const ProductionManagementView: React.FC = () => {
   const [batchNumber, setBatchNumber] = useState(
     `BATCH-${new Date().getFullYear()}-${Math.floor(100 + Math.random() * 900)}`
   );
+  const [karigarId, setKarigarId] = useState('');
   const [karigarName, setKarigarName] = useState('');
   const [notes, setNotes] = useState('');
+
+  const activeWorkers = getActiveProductionWorkers(workers);
+  const selectedWorker = getSelectedProductionWorker(workers, karigarId);
+  const hasUnavailableSavedWorker = Boolean(editingBatch && karigarId && karigarName && !selectedWorker);
 
   // Actual consumed components state with user adjustment capability
   interface ConsumedComponent {
@@ -232,7 +238,8 @@ export const ProductionManagementView: React.FC = () => {
     setQuantityProduced(1000);
     setDate(getTodayDate());
     setBatchNumber(`BATCH-${new Date().getFullYear()}-${Math.floor(100 + Math.random() * 900)}`);
-    setKarigarName(workers[0]?.name || '');
+    setKarigarId('');
+    setKarigarName('');
     setNotes('');
     setOverrideNegativeStock(false);
     setEditingBatch(null);
@@ -262,7 +269,8 @@ export const ProductionManagementView: React.FC = () => {
     setQuantityProduced(b.quantityProduced);
     setDate(b.date);
     setBatchNumber(b.batchNumber);
-    setKarigarName(b.karigarName || '');
+    setKarigarId(getSavedProductionWorkerId(b, workers));
+    setKarigarName(b.karigarName || workers.find((worker) => worker.id === b.karigarId)?.name || '');
     setNotes(b.notes || '');
     setOverrideNegativeStock(false);
     loadComponentsForProduct(b.productId, b.quantityProduced, restore, b.materialsConsumed);
@@ -272,6 +280,13 @@ export const ProductionManagementView: React.FC = () => {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!productId || !qty || !selectedProduct) return;
+
+    if (!selectedWorker) {
+      alert(activeWorkers.length === 0
+        ? 'कोई सक्रिय कारीगर नहीं मिला। कृपया पहले Worker Master में कारीगर जोड़ें। (No active workers found. Add workers in Worker Master.)'
+        : 'कृपया Karigar / Supervisor चुनें। (Please select a Karigar / Supervisor before saving.)');
+      return;
+    }
 
     if (hasUnconfiguredPatti) {
       alert(
@@ -297,7 +312,8 @@ export const ProductionManagementView: React.FC = () => {
         productName: `${selectedProduct.name} (${selectedProduct.size})`,
         quantityProduced: qty,
         bomId: linkedBOM?.id,
-        karigarName: karigarName.trim() || 'Floor Karigar Team',
+        karigarId: selectedWorker.id,
+        karigarName: selectedWorker.name,
         totalLabourCost,
         totalMaterialCost,
         unitCost,
