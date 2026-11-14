@@ -25,3 +25,11 @@
 - [x] Calculate live worker-wise earned labour, paid wages, paid advances, payable, and credit using production worker IDs and exact-name legacy matching.
 - [x] Add summary cards, a responsive worker payable register, unassigned labour, and a Pay Labour workflow with payment mode and notes.
 - [x] Prevent repeated-click duplicate payments and test multiple workers, partial payments, advances, pending records, credits, and mobile layout without changing existing records.
+
+# Production deletion and product labour rates
+
+- [ ] Add confirmed production-batch deletion with atomic material/finished-stock reversal and ledger tracking.
+- [ ] Block deletion when previously produced boxes have been sold or consumed, showing the exact unavailable quantity.
+- [ ] Use each product/BOM labour cost per box—including zero—as the only production labour rate, stored on the batch.
+- [ ] Preserve historical labour when product rates change and recalculate worker payable after batch edits/deletes.
+- [ ] Add calculation/UI tests and verify create, edit, safe delete, blocked delete, labour rates, and mobile/desktop layouts using only temporary records.
