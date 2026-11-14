@@ -6,4 +6,4 @@
 - [x] Correct stock valuation and aggregation without hardcoding dashboard totals.
 - [x] Make navigation, dashboard, forms, tables, charts, and module layouts usable at 360, 375, 390, and 430 px without regressing desktop.
 - [x] Remove any remaining demo/sample loading or automatic generation paths.
-- [ ] Run focused calculation tests and existing tests; verify live data, module workflows, and mobile/desktop layouts in the browser.
+- [x] Run focused calculation tests and existing tests; verify live data, module workflows, and mobile/desktop layouts in the browser.
