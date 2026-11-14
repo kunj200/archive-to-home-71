@@ -22,6 +22,6 @@
 
 # Worker-wise labour payable
 
-- [ ] Calculate live worker-wise earned labour, paid wages, paid advances, payable, and credit using production worker IDs and exact-name legacy matching.
-- [ ] Add summary cards, a responsive worker payable register, unassigned labour, and a Pay Labour workflow with payment mode and notes.
-- [ ] Prevent repeated-click duplicate payments and test multiple workers, partial payments, advances, pending records, credits, and mobile layout without changing existing records.
+- [x] Calculate live worker-wise earned labour, paid wages, paid advances, payable, and credit using production worker IDs and exact-name legacy matching.
+- [x] Add summary cards, a responsive worker payable register, unassigned labour, and a Pay Labour workflow with payment mode and notes.
+- [x] Prevent repeated-click duplicate payments and test multiple workers, partial payments, advances, pending records, credits, and mobile layout without changing existing records.
