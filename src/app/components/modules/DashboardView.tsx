@@ -399,7 +399,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     tabIndex={0}
                     aria-label={`${d.dayLabel} production: ${d.prodCount} boxes`}
                   >
-                    <span className="opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 absolute -top-6 left-1/2 -translate-x-1/2 bg-slate-800 text-white text-[9px] px-1.5 py-0.5 rounded font-bold whitespace-nowrap transition-opacity pointer-events-none z-10">
+                    <span className="hidden sm:block opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 absolute -top-6 left-1/2 -translate-x-1/2 bg-slate-800 text-white text-[9px] px-1.5 py-0.5 rounded font-bold whitespace-nowrap transition-opacity pointer-events-none z-10">
                       {d.prodCount} pcs
                     </span>
                   </div>
@@ -412,7 +412,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     tabIndex={0}
                     aria-label={`${d.dayLabel} sales: ₹${d.saleAmount}`}
                   >
-                    <span className="opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 absolute -top-6 left-1/2 -translate-x-1/2 bg-slate-800 text-white text-[9px] px-1.5 py-0.5 rounded font-bold whitespace-nowrap transition-opacity pointer-events-none z-10">
+                    <span className="hidden sm:block opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 absolute -top-6 left-1/2 -translate-x-1/2 bg-slate-800 text-white text-[9px] px-1.5 py-0.5 rounded font-bold whitespace-nowrap transition-opacity pointer-events-none z-10">
                       ₹{d.saleAmount}
                     </span>
                   </div>
