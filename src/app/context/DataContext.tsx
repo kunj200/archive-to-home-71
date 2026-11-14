@@ -2010,7 +2010,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const newLines = fields.materialsConsumed || [];
 
     for (const line of newLines) {
-      const mat = materials.find((m) => m.id === line.materialId);
+      const mat = inventoryItems.find((m) => m.id === line.materialId);
       const isPatti = mat?.isPatti || mat?.category === 'PATTI' || line.role === 'PATTI';
       if (isPatti && line.quantity > 0 && (!mat?.piecesPerKg || mat.piecesPerKg <= 0)) {
         throw new Error(`उत्पादन रोका गया (Production Blocked): "${line.materialName}" का 1 KG में Pieces रूपांतरण सेट नहीं है। कृपया पट्टी मास्टर में रूपांतरण दर्ज करें।`);
@@ -2019,16 +2019,17 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     // Original movements written when this batch was recorded.
     const isBatchEntry = (l: StockLedger) => l.referenceNo === old.batchNumber && l.date === old.date;
-    const oldMatLedger = stockLedger.filter((l) => isBatchEntry(l) && l.itemType === 'MATERIAL' && l.type === 'OUT' && (l.notes || '').startsWith(`Consumed in batch ${old.batchNumber}`));
+    // Component entries may be MATERIAL or BOX after a master type conversion.
+    const oldMatLedger = stockLedger.filter((l) => isBatchEntry(l) && l.type === 'OUT' && (l.notes || '').startsWith(`Consumed in batch ${old.batchNumber}`));
     const oldBoxLedger = stockLedger.filter((l) => isBatchEntry(l) && l.itemType === 'BOX' && l.type === 'IN' && l.itemId === old.productId && (l.notes || '').startsWith('Production Batch'));
     let oldConsumed = new Map<string, number>();
     if (oldMatLedger.length > 0) {
       for (const l of oldMatLedger) oldConsumed.set(l.itemId, Math.round(((oldConsumed.get(l.itemId) || 0) + l.quantity) * 1000) / 1000);
     } else {
-      oldConsumed = toStockUnits(old.materialsConsumed || [], materials as any);
+      oldConsumed = toStockUnits(old.materialsConsumed || [], inventoryItems as any);
     }
-    const newConsumed = toStockUnits(newLines, materials as any);
-    const matPlan = planConsumptionEdit(oldConsumed, newConsumed, materials as any);
+    const newConsumed = toStockUnits(newLines, inventoryItems as any);
+    const matPlan = planConsumptionEdit(oldConsumed, newConsumed, inventoryItems as any);
     const boxPlan = planFinishedStockEdit(old.productId, old.quantityProduced, fields.productId, fields.quantityProduced, products as any);
 
     if (!allowNegativeStock && matPlan.shortages.length > 0) {
@@ -2055,7 +2056,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
         batch.update(doc(db, 'products', prodId), { currentStock: increment(delta), updatedAt: now });
       }
       for (const [matId, delta] of matPlan.deltas) {
-        batch.update(doc(db, 'materials', matId), { currentStock: increment(delta), updatedAt: now });
+        batch.update(doc(db, getInventoryCollection(matId), matId), { currentStock: increment(delta), updatedAt: now });
       }
 
       // Replace this batch's ledger movements so history shows one set, on the revised date.
@@ -2071,14 +2072,15 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       } as StockLedger);
       for (const [matId, qty] of newConsumed) {
         if (!(qty > 0)) continue;
-        const mat = materials.find((m) => m.id === matId);
+        const mat = inventoryItems.find((m) => m.id === matId);
+        const componentItemType = getInventoryCollection(matId) === 'materials' ? 'MATERIAL' : 'BOX';
         const line = newLines.find((l) => l.materialId === matId);
         const isPatti = mat?.isPatti || mat?.category === 'PATTI' || line?.role === 'PATTI';
         const reuse = oldMatLedger.find((l) => l.itemId === matId);
         const ledgerId = reuse?.id || createId();
         const after = Math.round(((mat?.currentStock || 0) + (matPlan.deltas.get(matId) || 0)) * 1000) / 1000;
         batch.set(doc(db, 'stock_ledger', ledgerId), {
-          id: ledgerId, userId: user.uid, itemType: 'MATERIAL', itemId: matId, itemName: line?.materialName || mat?.name || 'Material',
+          id: ledgerId, userId: user.uid, itemType: componentItemType, itemId: matId, itemName: line?.materialName || mat?.name || 'Material',
           date: fields.date, type: 'OUT', quantity: qty, unit: isPatti ? 'KG' : (line?.unit || mat?.unit || 'PCS'), balanceAfter: Math.max(0, after),
           referenceNo: fields.batchNumber,
           notes: isPatti
