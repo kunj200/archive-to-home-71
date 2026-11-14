@@ -1,4 +1,5 @@
 // @ts-nocheck -- imported as-is from the original project (written for a looser TypeScript config)
+import { recipeUnitAndCost } from '../../utils/pattiRecipe';
 import React, { useState } from 'react';
 import { useData } from '../../context/DataContext';
 import { formatINR, formatIndianNumber, UNIT_LABELS } from '../../utils/formatters';
@@ -58,7 +59,10 @@ export const ProductionBOMView: React.FC = () => {
     setBatchBaseQty(bom.batchBaseQty || 1000);
     setLabourCostPerUnit(bom.labourCostPerUnit || 0);
     setPrintingCostPerUnit(bom.printingCostPerUnit || 0);
-    setItems(bom.items || []);
+    setItems((bom.items || []).map((it) => {
+      const m = materials.find((x) => x.id === it.materialId);
+      return m?.isPatti && it.unit !== 'PCS' ? { ...it, ...recipeUnitAndCost(m) } : it;
+    }));
     setShowAddModal(true);
   };
 
@@ -70,9 +74,8 @@ export const ProductionBOMView: React.FC = () => {
       {
         materialId: defaultMat?.id || '',
         materialName: defaultMat?.name || '',
-        unit: defaultMat?.unit || 'SHEET',
         quantityNeeded: 10,
-        unitCost: defaultMat?.avgRate || 10,
+        ...recipeUnitAndCost(defaultMat),
       },
     ]);
   };
@@ -93,8 +96,7 @@ export const ProductionBOMView: React.FC = () => {
         ...updated[index],
         materialId: String(value),
         materialName: mat ? mat.name : '',
-        unit: mat ? mat.unit : 'SHEET',
-        unitCost: mat ? mat.avgRate : 0,
+        ...recipeUnitAndCost(mat),
       };
     } else {
       updated[index] = {
@@ -272,7 +274,7 @@ export const ProductionBOMView: React.FC = () => {
                           <span className="truncate">{item.materialName}</span>
                         </div>
                         <span className="font-bold shrink-0 text-slate-900">
-                          {item.quantityNeeded} {UNIT_LABELS[item.unit]?.en || item.unit}
+                          {item.quantityNeeded} {materials.find((m) => m.id === item.materialId)?.isPatti ? 'PCS' : (UNIT_LABELS[item.unit]?.en || item.unit)}
                         </span>
                       </div>
                     ))}
