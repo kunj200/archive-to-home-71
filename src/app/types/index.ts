@@ -275,6 +275,7 @@ export interface ProductionBatch {
   productName: string;
   quantityProduced: number; // pieces produced
   bomId?: string;
+  karigarId?: string;
   karigarName?: string;
   totalLabourCost: number;
   totalMaterialCost: number;
@@ -282,7 +283,7 @@ export interface ProductionBatch {
   notes?: string;
   createdAt: string;
   updatedAt?: string;
-  editHistory?: { editedAt: string; previous: { date: string; productId: string; productName: string; quantityProduced: number; karigarName?: string } }[];
+  editHistory?: { editedAt: string; previous: { date: string; productId: string; productName: string; quantityProduced: number; karigarId?: string; karigarName?: string } }[];
 
   // Consumed materials audit log for this batch
   materialsConsumed?: {

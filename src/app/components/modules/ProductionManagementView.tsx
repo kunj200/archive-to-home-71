@@ -3,6 +3,7 @@ import React, { useState } from 'react';
 import { useData } from '../../context/DataContext';
 import { formatINR, formatIndianNumber, formatDate, getTodayDate } from '../../utils/formatters';
 import { ProductionBatch } from '../../types';
+import { getActiveProductionWorkers, getSavedProductionWorkerId, getSelectedProductionWorker } from '../../utils/productionWorkers';
 import { Factory, Plus, Search, Calendar, CheckCircle2, AlertCircle, AlertTriangle, ArrowRight, User, Edit2 } from 'lucide-react';
 
 export const ProductionManagementView: React.FC = () => {
@@ -32,8 +33,13 @@ export const ProductionManagementView: React.FC = () => {
   const [batchNumber, setBatchNumber] = useState(
     `BATCH-${new Date().getFullYear()}-${Math.floor(100 + Math.random() * 900)}`
   );
+  const [karigarId, setKarigarId] = useState('');
   const [karigarName, setKarigarName] = useState('');
   const [notes, setNotes] = useState('');
+
+  const activeWorkers = getActiveProductionWorkers(workers);
+  const selectedWorker = getSelectedProductionWorker(workers, karigarId);
+  const hasUnavailableSavedWorker = Boolean(editingBatch && karigarId && karigarName && !selectedWorker);
 
   // Actual consumed components state with user adjustment capability
   interface ConsumedComponent {
@@ -232,7 +238,8 @@ export const ProductionManagementView: React.FC = () => {
     setQuantityProduced(1000);
     setDate(getTodayDate());
     setBatchNumber(`BATCH-${new Date().getFullYear()}-${Math.floor(100 + Math.random() * 900)}`);
-    setKarigarName(workers[0]?.name || '');
+    setKarigarId('');
+    setKarigarName('');
     setNotes('');
     setOverrideNegativeStock(false);
     setEditingBatch(null);
@@ -262,7 +269,8 @@ export const ProductionManagementView: React.FC = () => {
     setQuantityProduced(b.quantityProduced);
     setDate(b.date);
     setBatchNumber(b.batchNumber);
-    setKarigarName(b.karigarName || '');
+    setKarigarId(getSavedProductionWorkerId(b, workers));
+    setKarigarName(b.karigarName || workers.find((worker) => worker.id === b.karigarId)?.name || '');
     setNotes(b.notes || '');
     setOverrideNegativeStock(false);
     loadComponentsForProduct(b.productId, b.quantityProduced, restore, b.materialsConsumed);
@@ -272,6 +280,13 @@ export const ProductionManagementView: React.FC = () => {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!productId || !qty || !selectedProduct) return;
+
+    if (!selectedWorker) {
+      alert(activeWorkers.length === 0
+        ? 'कोई सक्रिय कारीगर नहीं मिला। कृपया पहले Worker Master में कारीगर जोड़ें। (No active workers found. Add workers in Worker Master.)'
+        : 'कृपया Karigar / Supervisor चुनें। (Please select a Karigar / Supervisor before saving.)');
+      return;
+    }
 
     if (hasUnconfiguredPatti) {
       alert(
@@ -297,7 +312,8 @@ export const ProductionManagementView: React.FC = () => {
         productName: `${selectedProduct.name} (${selectedProduct.size})`,
         quantityProduced: qty,
         bomId: linkedBOM?.id,
-        karigarName: karigarName.trim() || 'Floor Karigar Team',
+        karigarId: selectedWorker.id,
+        karigarName: selectedWorker.name,
         totalLabourCost,
         totalMaterialCost,
         unitCost,
@@ -571,16 +587,38 @@ export const ProductionManagementView: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
-                    Karigar / Supervisor
+                  <label htmlFor="production-worker" className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
+                    Karigar / Supervisor / कारीगर *
                   </label>
-                  <input
-                    type="text"
-                    value={karigarName}
-                    onChange={(e) => setKarigarName(e.target.value)}
-                    placeholder="e.g. Rameshwar Lal"
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs lg:text-sm font-medium focus:ring-2 focus:ring-emerald-500 focus:outline-none"
-                  />
+                  <select
+                    id="production-worker"
+                    required
+                    value={karigarId}
+                    disabled={activeWorkers.length === 0 && !hasUnavailableSavedWorker}
+                    onChange={(e) => {
+                      const worker = activeWorkers.find((item) => item.id === e.target.value);
+                      setKarigarId(worker?.id || '');
+                      setKarigarName(worker?.name || '');
+                    }}
+                    className="w-full min-w-0 px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs lg:text-sm font-semibold focus:ring-2 focus:ring-emerald-500 focus:outline-none bg-white disabled:bg-slate-100 disabled:text-slate-500"
+                  >
+                    <option value="" disabled>-- Select Karigar / Supervisor --</option>
+                    {hasUnavailableSavedWorker && (
+                      <option value={karigarId}>{karigarName} (previously saved — unavailable)</option>
+                    )}
+                    {activeWorkers.map((worker) => (
+                      <option key={worker.id} value={worker.id}>{worker.name}</option>
+                    ))}
+                  </select>
+                  {activeWorkers.length === 0 ? (
+                    <p className="mt-1.5 text-[11px] font-semibold leading-relaxed text-amber-800">
+                      No active workers found. Add workers in Worker Master before saving production. / कोई सक्रिय कारीगर नहीं है — पहले Worker Master में कारीगर जोड़ें।
+                    </p>
+                  ) : hasUnavailableSavedWorker ? (
+                    <p className="mt-1.5 text-[11px] font-semibold leading-relaxed text-amber-800">
+                      The previously saved worker is unavailable. Choose an active worker before saving.
+                    </p>
+                  ) : null}
                 </div>
               </div>
 
@@ -786,15 +824,17 @@ export const ProductionManagementView: React.FC = () => {
                 </button>
                 <button
                   type="submit"
-                  disabled={hasUnconfiguredPatti || submitting || (hasInsufficientStock && !overrideNegativeStock)}
+                  disabled={!selectedWorker || hasUnconfiguredPatti || submitting || (hasInsufficientStock && !overrideNegativeStock)}
                   className={`flex-1 py-3 rounded-xl font-bold text-xs shadow-md transition-all cursor-pointer ${
-                    hasUnconfiguredPatti || (hasInsufficientStock && !overrideNegativeStock)
+                    !selectedWorker || hasUnconfiguredPatti || (hasInsufficientStock && !overrideNegativeStock)
                       ? 'bg-slate-300 text-slate-500 cursor-not-allowed'
                       : 'bg-emerald-700 hover:bg-emerald-800 text-white active:scale-98'
                   }`}
                 >
                   {submitting
                     ? 'Processing Batch...'
+                    : !selectedWorker
+                    ? 'Select Karigar / Supervisor'
                     : hasUnconfiguredPatti
                     ? '⚠️ पट्टी रूपांतरण सेट करें (उत्पादन ब्लॉक)'
                     : hasInsufficientStock && !overrideNegativeStock
