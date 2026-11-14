@@ -17,7 +17,7 @@ import {
 } from 'lucide-react';
 
 export const LabourWagesView: React.FC = () => {
-  const { workers, wages, productionBatches, addWorker, recordWage } = useData();
+  const { workers, wages, productionBatches, addWorker, updateWorker, recordWage } = useData();
   const labourReport = useMemo(
     () => calculateLabourPayroll(workers, productionBatches, wages),
     [workers, productionBatches, wages],
@@ -37,6 +37,10 @@ export const LabourWagesView: React.FC = () => {
   const [phone, setPhone] = useState('');
   const [wageType, setWageType] = useState<Worker['wageType']>('DAILY');
   const [rate, setRate] = useState<number | ''>(650);
+  const [editingWorker, setEditingWorker] = useState<Worker | null>(null);
+  const [workerActive, setWorkerActive] = useState(true);
+  const [confirmEdit, setConfirmEdit] = useState(false);
+  const [workerError, setWorkerError] = useState('');
 
   // Wage / Advance Form
   const [wageDate, setWageDate] = useState(getTodayDate());
@@ -52,6 +56,22 @@ export const LabourWagesView: React.FC = () => {
     setPhone('');
     setWageType('DAILY');
     setRate(650);
+    setEditingWorker(null);
+    setWorkerActive(true);
+    setConfirmEdit(false);
+    setWorkerError('');
+  };
+
+  const handleOpenEditWorker = (w: Worker) => {
+    resetWorkerForm();
+    setEditingWorker(w);
+    setName(w.name);
+    setRole(w.role);
+    setPhone(w.phone || '');
+    setWageType(w.wageType);
+    setRate(Number(w.rate) || 0);
+    setWorkerActive(w.active !== false);
+    setShowAddWorkerModal(true);
   };
 
   const handleOpenAddWorker = () => {
@@ -89,7 +109,33 @@ export const LabourWagesView: React.FC = () => {
 
   const handleCreateWorker = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name.trim() || !rate) return;
+    if (submitting) return;
+    if (!name.trim() || rate === '' || Number(rate) < 0) return;
+    if (editingWorker) {
+      const duplicate = workers.some((w) => w.id !== editingWorker.id && w.name.trim().toLowerCase() === name.trim().toLowerCase());
+      if (duplicate) { setWorkerError('Another worker already has this name.'); return; }
+      if (!confirmEdit) { setConfirmEdit(true); return; }
+      setSubmitting(true);
+      try {
+        await updateWorker(editingWorker.id, {
+          name: name.trim(),
+          role,
+          phone: phone.trim(),
+          wageType,
+          rate: Number(rate),
+          active: workerActive,
+        });
+        setShowAddWorkerModal(false);
+        resetWorkerForm();
+      } catch (err) {
+        console.error(err);
+        setWorkerError('Could not save changes. Please try again.');
+        setConfirmEdit(false);
+      } finally {
+        setSubmitting(false);
+      }
+      return;
+    }
 
     setSubmitting(true);
     try {
@@ -341,20 +387,30 @@ export const LabourWagesView: React.FC = () => {
                 >
                   <div className="flex items-start justify-between">
                     <div>
-                      <div className="font-bold text-xs text-slate-900">{w.name}</div>
+                      <div className="font-bold text-xs text-slate-900">{w.name}{w.active === false && <span className="ml-1.5 px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-slate-200 text-slate-600">Inactive</span>}</div>
+                      {w.phone && <div className="text-[10px] text-slate-500">{w.phone}</div>}
                       <div className="text-[11px] text-slate-500 mt-0.5">
                         {WORKER_ROLES[w.role]?.en || w.role} ({WORKER_ROLES[w.role]?.hi})
                       </div>
                     </div>
                     <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">
-                      {w.wageType === 'DAILY' ? 'Daily' : 'Piece-rate'}
+                      {w.wageType === 'DAILY' ? 'Daily' : w.wageType === 'MONTHLY' ? 'Monthly' : 'Piece-rate'}
                     </span>
                   </div>
 
                   <div className="flex items-center justify-between text-xs pt-1 border-t border-slate-200/60">
                     <span className="font-bold text-slate-700">
-                      Rate: ₹{w.rate} {w.wageType === 'DAILY' ? '/day' : '/1000 pcs'}
+                      Rate: ₹{w.rate} {w.wageType === 'DAILY' ? '/day' : w.wageType === 'MONTHLY' ? '/month' : '/1000 pcs'}
                     </span>
+                    <div className="flex gap-1.5">
+                    <button
+                      type="button"
+                      aria-label={`Edit ${w.name}`}
+                      onClick={() => handleOpenEditWorker(w)}
+                      className="px-2.5 py-1 rounded-lg border border-emerald-700 text-emerald-800 hover:bg-emerald-50 font-bold text-[11px] cursor-pointer"
+                    >
+                      Edit
+                    </button>
                     <button
                       type="button"
                       onClick={() => handleOpenRecordWage(w)}
@@ -362,6 +418,7 @@ export const LabourWagesView: React.FC = () => {
                     >
                       + Pay
                     </button>
+                    </div>
                   </div>
                 </div>
               ))}
@@ -434,13 +491,13 @@ export const LabourWagesView: React.FC = () => {
             onClick={() => !submitting && setShowAddWorkerModal(false)}
           />
 
-          <div className="relative bg-white rounded-3xl max-w-md w-full shadow-2xl p-6 border border-slate-100 z-10 animate-in zoom-in-95 duration-150">
+          <div className="relative bg-white rounded-3xl max-w-md w-full max-h-[92vh] overflow-y-auto shadow-2xl p-5 sm:p-6 border border-slate-100 z-10 animate-in zoom-in-95 duration-150">
             <h3 className="font-extrabold text-lg text-slate-900 mb-1">
-              Add New Karigar / कारीगर जोड़ें
+              {editingWorker ? 'Edit Karigar / कारीगर संपादित करें' : 'Add New Karigar / कारीगर जोड़ें'}
             </h3>
             <p className="text-xs text-slate-500 mb-4">कारीगर का नाम, काम और मजदूरी दर भरें</p>
 
-            <form onSubmit={handleCreateWorker} className="space-y-4">
+            <form onSubmit={handleCreateWorker} onChange={() => { if (confirmEdit) setConfirmEdit(false); }} className="space-y-4">
               <div>
                 <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
                   Worker Name *
@@ -507,7 +564,8 @@ export const LabourWagesView: React.FC = () => {
                   </label>
                   <input
                     type="number"
-                    min="1"
+                    min={editingWorker ? '0' : '1'}
+                    step="any"
                     required
                     value={rate}
                     onChange={(e) => setRate(e.target.value === '' ? '' : Number(e.target.value))}
@@ -517,10 +575,22 @@ export const LabourWagesView: React.FC = () => {
                 </div>
               </div>
 
+              {editingWorker && (
+                <label className="flex items-center gap-2 text-xs font-bold text-slate-700">
+                  <input type="checkbox" checked={workerActive} onChange={(e) => { setWorkerActive(e.target.checked); setConfirmEdit(false); }} />
+                  Active worker / सक्रिय (inactive workers are hidden from new production entries; history is kept)
+                </label>
+              )}
+              {workerError && <p className="text-xs font-bold text-red-600">{workerError}</p>}
+              {editingWorker && confirmEdit && (
+                <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-[11px] font-semibold text-amber-800">
+                  Confirm: save changes to {editingWorker.name}? Past production batches, wages and advances keep their recorded details; new entries will use the updated details.
+                </div>
+              )}
               <div className="flex gap-3 pt-2">
                 <button
                   type="button"
-                  onClick={() => setShowAddWorkerModal(false)}
+                  onClick={() => { setShowAddWorkerModal(false); resetWorkerForm(); }}
                   className="flex-1 py-3 rounded-xl border border-slate-300 text-slate-700 font-bold text-xs hover:bg-slate-50 cursor-pointer"
                 >
                   Cancel
@@ -530,7 +600,7 @@ export const LabourWagesView: React.FC = () => {
                   disabled={submitting}
                   className="flex-1 py-3 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs shadow-md transition-all cursor-pointer disabled:opacity-50"
                 >
-                  {submitting ? 'Saving...' : 'Add Worker / सुरक्षित करें'}
+                  {submitting ? 'Saving...' : editingWorker ? (confirmEdit ? 'Confirm & Save / पुष्टि करें' : 'Save Changes / सुरक्षित करें') : 'Add Worker / सुरक्षित करें'}
                 </button>
               </div>
             </form>
