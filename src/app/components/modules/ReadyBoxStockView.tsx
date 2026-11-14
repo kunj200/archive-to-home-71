@@ -18,6 +18,7 @@ export const ReadyBoxStockView: React.FC = () => {
   const {
     products,
     materials,
+    inventoryItems,
     boms,
     addProduct,
     updateProduct,
@@ -168,9 +169,9 @@ export const ReadyBoxStockView: React.FC = () => {
     setSubmitting(true);
     try {
       // Calculate estimated cost from 3 components + labour
-      const botMat = materials.find((m) => m.id === bottomMaterialId);
-      const folMat = materials.find((m) => m.id === foldingMaterialId);
-      const patMat = materials.find((m) => m.id === pattiMaterialId);
+      const botMat = inventoryItems.find((m) => m.id === bottomMaterialId);
+      const folMat = inventoryItems.find((m) => m.id === foldingMaterialId);
+      const patMat = inventoryItems.find((m) => m.id === pattiMaterialId);
 
       const calculatedEstCost =
         (botMat?.avgRate || 4.0) +
@@ -466,17 +467,17 @@ export const ReadyBoxStockView: React.FC = () => {
                     <div className="flex flex-wrap gap-1 text-slate-600 font-medium">
                       {p.bottomMaterialId && (
                         <span className="bg-white px-1.5 py-0.5 rounded border border-slate-200">
-                          📦 {materials.find((m) => m.id === p.bottomMaterialId)?.name || 'Bottom'}
+                          📦 {inventoryItems.find((m) => m.id === p.bottomMaterialId)?.name || 'Bottom'}
                         </span>
                       )}
                       {p.foldingMaterialId && (
                         <span className="bg-white px-1.5 py-0.5 rounded border border-slate-200">
-                          📐 {materials.find((m) => m.id === p.foldingMaterialId)?.name || 'Folding'}
+                          📐 {inventoryItems.find((m) => m.id === p.foldingMaterialId)?.name || 'Folding'}
                         </span>
                       )}
                       {p.pattiMaterialId && (
                         <span className="bg-white px-1.5 py-0.5 rounded border border-slate-200">
-                          🏷️ {materials.find((m) => m.id === p.pattiMaterialId)?.name || 'Patti'}
+                          🏷️ {inventoryItems.find((m) => m.id === p.pattiMaterialId)?.name || 'Patti'}
                         </span>
                       )}
                     </div>

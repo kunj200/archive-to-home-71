@@ -7,7 +7,7 @@ import { BOM, BOMItem } from '../../types';
 import { ScrollText, Plus, Trash2, Edit2, Sparkles, Scale, Layers, ChevronRight } from 'lucide-react';
 
 export const ProductionBOMView: React.FC = () => {
-  const { boms, materials, products, addBOM, updateBOM, deleteBOM } = useData();
+  const { boms, materials, products, inventoryItems, addBOM, updateBOM, deleteBOM } = useData();
 
   const [showAddModal, setShowAddModal] = useState(false);
   const [editingBOM, setEditingBOM] = useState<BOM | null>(null);
@@ -60,7 +60,7 @@ export const ProductionBOMView: React.FC = () => {
     setLabourCostPerUnit(bom.labourCostPerUnit || 0);
     setPrintingCostPerUnit(bom.printingCostPerUnit || 0);
     setItems((bom.items || []).map((it) => {
-      const m = materials.find((x) => x.id === it.materialId);
+      const m = inventoryItems.find((x) => x.id === it.materialId);
       return m?.isPatti && it.unit !== 'PCS' ? { ...it, ...recipeUnitAndCost(m) } : it;
     }));
     setShowAddModal(true);
@@ -91,7 +91,7 @@ export const ProductionBOMView: React.FC = () => {
   ) => {
     const updated = [...items];
     if (field === 'materialId') {
-      const mat = materials.find((m) => m.id === value);
+      const mat = inventoryItems.find((m) => m.id === value);
       updated[index] = {
         ...updated[index],
         materialId: String(value),
@@ -274,7 +274,7 @@ export const ProductionBOMView: React.FC = () => {
                           <span className="truncate">{item.materialName}</span>
                         </div>
                         <span className="font-bold shrink-0 text-slate-900">
-                          {item.quantityNeeded} {materials.find((m) => m.id === item.materialId)?.isPatti ? 'PCS' : (UNIT_LABELS[item.unit]?.en || item.unit)}
+                          {item.quantityNeeded} {inventoryItems.find((m) => m.id === item.materialId)?.isPatti ? 'PCS' : (UNIT_LABELS[item.unit]?.en || item.unit)}
                         </span>
                       </div>
                     ))}
