@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useData } from '../../context/DataContext';
 import { formatINR, formatIndianNumber, formatDate, UNIT_LABELS, MATERIAL_CATEGORIES } from '../../utils/formatters';
+import { calculateMaterialStockValue } from '../../utils/inventoryCalculations';
 import { Material, UnitType } from '../../types';
 import {
   Boxes,
@@ -108,10 +109,7 @@ export const RawMaterialStockView: React.FC = () => {
     return matchSearch && matchCategory;
   });
 
-  const totalRawValue = materials.reduce(
-    (sum, m) => sum + (m.currentStock || 0) * (m.avgRate || 0),
-    0
-  );
+  const totalRawValue = calculateMaterialStockValue(materials);
 
   // Material ledger records
   const materialLedger = stockLedger
@@ -212,7 +210,7 @@ export const RawMaterialStockView: React.FC = () => {
       </div>
 
       {/* Materials Cards / Table */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5">
         {filteredMaterials.map((m) => {
           const isLow = m.currentStock <= m.minStockAlert;
           const stockVal = m.currentStock * (m.avgRate || 0);
@@ -296,7 +294,7 @@ export const RawMaterialStockView: React.FC = () => {
                       Avg Rate
                     </span>
                     <span className="text-xs font-bold text-slate-800">
-                      ₹{m.avgRate || m.ratePerKg || 180}/{m.isPatti ? 'KG' : m.unit}
+                      ₹{m.avgRate ?? m.ratePerKg ?? 0}/{m.isPatti ? 'KG' : m.unit}
                     </span>
                     {m.isPatti && m.ratePerPiece && (
                       <div className="text-[10px] text-emerald-700 font-semibold">
