@@ -10,7 +10,7 @@
       "database_name": "karni-sweetbox-db",
       // Deliberately not a real database ID. Local mode uses an isolated local D1.
       // Replace only during a later separately approved deployment phase.
-      "database_id": "00000000-0000-0000-0000-000000000000"
+      "database_id": "2f3a2b64-7969-4ddd-be30-accac1b5d658"
     }
   ],
   "assets": {
