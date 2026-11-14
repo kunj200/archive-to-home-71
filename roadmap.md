@@ -10,6 +10,6 @@
 
 # Master item type conversion
 
-- [ ] Add a required item-type selector to Edit Master Item with type-specific fields and explicit conversion confirmation.
-- [ ] Move the same master ID atomically between raw materials and ready boxes, preserving stock, details, recipes, and historical references without new ledger entries.
-- [ ] Add conversion and reference-integrity tests; verify both directions and mobile layout without retaining test records.
+- [x] Add a required item-type selector to Edit Master Item with type-specific fields and explicit conversion confirmation.
+- [x] Move the same master ID atomically between raw materials and ready boxes, preserving stock, details, recipes, and historical references without new ledger entries.
+- [x] Add conversion and reference-integrity tests; verify both directions and mobile layout without retaining test records.
