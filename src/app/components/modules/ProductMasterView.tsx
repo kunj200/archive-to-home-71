@@ -270,7 +270,12 @@ export const ProductMasterView: React.FC = () => {
   const handleSaveModal = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingItem || !editingItem.name.trim()) return;
+    if (isTypeChange && !typeChangeConfirmed) {
+      setSaveError('Please review the impact warning and confirm the item type change.');
+      return;
+    }
 
+    setSaveError('');
     setSubmitting(true);
     try {
       const pRate = Number(editingItem.purchaseRate) || 0;
@@ -278,14 +283,31 @@ export const ProductMasterView: React.FC = () => {
       const minStock = Number(editingItem.minStockAlert) || 0;
       const curStock = Number(editingItem.currentStock) || 0;
 
-      if (editingItem.itemType === 'MATERIAL') {
+      if (isTypeChange && editingItem.id) {
+        await convertMasterItemType(editingItem.id, editingItem.itemType, {
+          name: editingItem.name,
+          nameHindi: editingItem.nameHindi,
+          category: editingItem.category,
+          size: editingItem.size,
+          unit: editingItem.unit,
+          purchaseRate: pRate,
+          sellingRate: sRate,
+          minStockAlert: minStock,
+          isActive: editingItem.isActive,
+          hsnCode: editingItem.hsnCode,
+          notes: editingItem.notes,
+        });
+      } else if (editingItem.itemType === 'MATERIAL') {
         const isPatti = editingItem.category === 'PATTI' || editingItem.unit === 'KG';
         if (editingItem.id) {
           await updateMaterial(editingItem.id, {
             name: editingItem.name.trim(),
             nameHindi: editingItem.nameHindi.trim(),
             category: editingItem.category as MaterialCategory,
+            size: editingItem.size.trim(),
             unit: editingItem.unit as UnitType,
+            hsnCode: editingItem.hsnCode.trim(),
+            notes: editingItem.notes,
             purchaseRate: pRate,
             sellingRate: sRate,
             avgRate: pRate > 0 ? pRate : undefined,
@@ -344,8 +366,11 @@ export const ProductMasterView: React.FC = () => {
 
       setShowModal(false);
       setEditingItem(null);
-    } catch (err) {
+      setOriginalItemType(null);
+      setTypeChangeConfirmed(false);
+    } catch (err: any) {
       console.error(err);
+      setSaveError(err?.message || 'Could not save the master item. No changes were applied.');
     } finally {
       setSubmitting(false);
     }
