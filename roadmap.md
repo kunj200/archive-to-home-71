@@ -16,6 +16,6 @@
 
 # Production worker selection
 
-- [ ] Replace the production free-text worker field with an unselected, mandatory dropdown of active Worker Master records.
-- [ ] Save worker ID and name, restore the saved worker during edits, and handle missing or inactive workers without changing worker records.
-- [ ] Run focused tests and verify new/edit validation and mobile layout without saving business transactions.
+- [x] Replace the production free-text worker field with an unselected, mandatory dropdown of active Worker Master records.
+- [x] Save worker ID and name, restore the saved worker during edits, and handle missing or inactive workers without changing worker records.
+- [x] Run focused tests and verify new/edit validation and mobile layout without saving business transactions.
