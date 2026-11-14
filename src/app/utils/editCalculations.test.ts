@@ -54,7 +54,7 @@ describe('production batch edit stock', () => {
 
   it('reports exact shortage when restored stock cannot cover the new quantity', () => {
     const plan = planConsumptionEdit(new Map([['bottom', 1000]]), new Map([['bottom', 1200]]), materials);
-    expect(plan.shortages[0].shortBy).toBe(200);
+    expect(plan.shortages[0]?.shortBy).toBe(200);
   });
 
   it('reduces finished boxes by the 200-pc difference', () => {
@@ -66,6 +66,6 @@ describe('production batch edit stock', () => {
     const p = planFinishedStockEdit('a', 500, 'b', 500, [{ id: 'a', name: 'A', currentStock: 300 }, { id: 'b', name: 'B', currentStock: 0 }]);
     expect(p.deltas.get('a')).toBe(-500);
     expect(p.deltas.get('b')).toBe(500);
-    expect(p.shortages[0].shortBy).toBe(200);
+    expect(p.shortages[0]?.shortBy).toBe(200);
   });
 });
