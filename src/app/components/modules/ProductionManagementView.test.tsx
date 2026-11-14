@@ -161,6 +161,7 @@ describe('ProductionManagementView labour and deletion', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Delete batch BATCH-1' }));
     fireEvent.click(screen.getByRole('button', { name: 'Delete Batch & Reverse Stock' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('4 PCS of its 10 PCS output are unavailable');
-    expect(screen.getByText('BATCH-1')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Delete batch BATCH-1' })).toBeTruthy();
+    expect(screen.getByRole('dialog', { name: 'Delete Production Batch?' })).toBeTruthy();
   });
 });
