@@ -399,6 +399,7 @@ export interface WageRecord {
   type: 'WAGE_PAYMENT' | 'ADVANCE' | 'ATTENDANCE_DAY' | 'BONUS';
   amount: number;
   status: 'PAID' | 'PENDING';
+  paymentMode?: PaymentMethod;
   remarks?: string;
   createdAt: string;
 }

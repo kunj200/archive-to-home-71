@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { useData } from '../../context/DataContext';
 import { formatINR, formatIndianNumber, formatDate, getTodayDate, WORKER_ROLES } from '../../utils/formatters';
-import { Worker, WageRecord } from '../../types';
+import { PaymentMethod, Worker, WageRecord } from '../../types';
+import { calculateLabourPayroll } from '../../utils/labourPayroll';
 import {
   HardHat,
   Plus,
@@ -16,13 +17,19 @@ import {
 } from 'lucide-react';
 
 export const LabourWagesView: React.FC = () => {
-  const { workers, wages, addWorker, recordWage } = useData();
+  const { workers, wages, productionBatches, addWorker, recordWage } = useData();
+  const labourReport = useMemo(
+    () => calculateLabourPayroll(workers, productionBatches, wages),
+    [workers, productionBatches, wages],
+  );
 
   const [search, setSearch] = useState('');
   const [showAddWorkerModal, setShowAddWorkerModal] = useState(false);
   const [showWageModal, setShowWageModal] = useState(false);
   const [selectedWorkerForWage, setSelectedWorkerForWage] = useState<Worker | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [payLabourOnly, setPayLabourOnly] = useState(false);
+  const wageSubmissionInFlight = useRef(false);
 
   // New Worker Form
   const [name, setName] = useState('');
@@ -36,6 +43,7 @@ export const LabourWagesView: React.FC = () => {
   const [recordType, setRecordType] = useState<WageRecord['type']>('WAGE_PAYMENT');
   const [wageAmount, setWageAmount] = useState<number | ''>(650);
   const [wageStatus, setWageStatus] = useState<WageRecord['status']>('PAID');
+  const [paymentMode, setPaymentMode] = useState<PaymentMethod>('CASH');
   const [remarks, setRemarks] = useState('');
 
   const resetWorkerForm = () => {
@@ -54,10 +62,27 @@ export const LabourWagesView: React.FC = () => {
   const handleOpenRecordWage = (w?: Worker) => {
     const worker = w || workers[0];
     setSelectedWorkerForWage(worker || null);
+    setPayLabourOnly(false);
     setWageDate(getTodayDate());
     setRecordType('WAGE_PAYMENT');
     setWageAmount(worker ? worker.rate : 650);
     setWageStatus('PAID');
+    setPaymentMode('CASH');
+    setRemarks('');
+    setShowWageModal(true);
+  };
+
+  const handleOpenPayLabour = (workerId: string) => {
+    const worker = workers.find((item) => item.id === workerId);
+    if (!worker) return;
+    const balance = labourReport.workers.find((row) => row.workerId === workerId);
+    setSelectedWorkerForWage(worker);
+    setPayLabourOnly(true);
+    setWageDate(getTodayDate());
+    setRecordType('WAGE_PAYMENT');
+    setWageAmount(balance && balance.remainingPayable > 0 ? balance.remainingPayable : worker.rate);
+    setWageStatus('PAID');
+    setPaymentMode('CASH');
     setRemarks('');
     setShowWageModal(true);
   };
@@ -87,35 +112,34 @@ export const LabourWagesView: React.FC = () => {
 
   const handleCreateWageRecord = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedWorkerForWage || !wageAmount) return;
+    if (wageSubmissionInFlight.current || submitting) return;
+    if (!selectedWorkerForWage || !wageAmount || Number(wageAmount) <= 0) return;
 
+    wageSubmissionInFlight.current = true;
     setSubmitting(true);
     try {
       await recordWage({
         workerId: selectedWorkerForWage.id,
         workerName: selectedWorkerForWage.name,
         date: wageDate,
-        type: recordType,
+        type: payLabourOnly ? 'WAGE_PAYMENT' : recordType,
         amount: Number(wageAmount),
-        status: wageStatus,
+        status: payLabourOnly ? 'PAID' : wageStatus,
+        paymentMode,
         remarks: remarks.trim(),
       });
       setShowWageModal(false);
     } catch (err) {
       console.error(err);
     } finally {
+      wageSubmissionInFlight.current = false;
       setSubmitting(false);
     }
   };
 
-  const filteredWorkers = workers.filter((w) => {
-    const q = search.toLowerCase();
-    return w.name.toLowerCase().includes(q) || w.role.toLowerCase().includes(q) || w.phone.includes(q);
-  });
-
-  const totalWagesPaid = wages
-    .filter((w) => w.status === 'PAID')
-    .reduce((sum, w) => sum + (w.amount || 0), 0);
+  const selectedWorkerPayable = labourReport.workers.find(
+    (row) => row.workerId === selectedWorkerForWage?.id,
+  )?.remainingPayable || 0;
 
   return (
     <div className="space-y-6 pb-20 lg:pb-8">
@@ -153,40 +177,145 @@ export const LabourWagesView: React.FC = () => {
         </div>
       </div>
 
-      {/* Metrics */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+      {/* Live labour payable summary */}
+      <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">
         <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-xs">
-          <div className="text-[11px] font-bold text-slate-500 uppercase">Active Staff</div>
-          <div className="text-lg font-black text-slate-900 mt-0.5">{workers.length}</div>
-          <div className="text-[10px] text-slate-400">कुल सक्रिय कारीगर</div>
+          <div className="text-[11px] font-bold text-slate-500 uppercase">Total Labour Earned</div>
+          <div className="text-lg font-black text-slate-900 mt-0.5">{formatINR(labourReport.totalLabourEarned)}</div>
+          <div className="text-[10px] text-slate-400">कुल अर्जित मजदूरी • Production batches</div>
         </div>
-
         <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-xs">
-          <div className="text-[11px] font-bold text-slate-500 uppercase">Total Wages Paid</div>
-          <div className="text-lg font-black text-emerald-800 mt-0.5">
-            {formatINR(totalWagesPaid)}
-          </div>
-          <div className="text-[10px] text-emerald-700">कुल वितरित मजदूरी</div>
+          <div className="text-[11px] font-bold text-slate-500 uppercase">Total Labour Paid</div>
+          <div className="text-lg font-black text-emerald-800 mt-0.5">{formatINR(labourReport.totalLabourPaid)}</div>
+          <div className="text-[10px] text-emerald-700">कुल भुगतान • PAID wages only</div>
         </div>
-
         <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-xs">
-          <div className="text-[11px] font-bold text-slate-500 uppercase">Wage Records</div>
-          <div className="text-lg font-black text-slate-900 mt-0.5">{wages.length}</div>
-          <div className="text-[10px] text-slate-400">दर्ज हाजिरी व भुगतान</div>
+          <div className="text-[11px] font-bold text-slate-500 uppercase">Total Advances</div>
+          <div className="text-lg font-black text-amber-700 mt-0.5">{formatINR(labourReport.totalAdvances)}</div>
+          <div className="text-[10px] text-amber-700">कुल अग्रिम • PAID advances only</div>
         </div>
-
-        <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-xs">
-          <div className="text-[11px] font-bold text-slate-500 uppercase">Pending Advances</div>
-          <div className="text-lg font-black text-amber-700 mt-0.5">
-            {formatINR(
-              wages
-                .filter((w) => w.type === 'ADVANCE')
-                .reduce((sum, w) => sum + (w.amount || 0), 0)
-            )}
-          </div>
-          <div className="text-[10px] text-amber-700">कारीगरों को दिया गया अग्रिम</div>
+        <div className="bg-white p-4 rounded-2xl border border-rose-200 shadow-xs">
+          <div className="text-[11px] font-bold text-rose-600 uppercase">Pending Labour Payable</div>
+          <div className="text-lg font-black text-rose-700 mt-0.5">{formatINR(labourReport.totalPendingPayable)}</div>
+          <div className="text-[10px] text-slate-500">अभी देय मजदूरी • Credit: {formatINR(labourReport.totalCreditBalance)}</div>
         </div>
       </div>
+
+      {/* Worker-wise payable register */}
+      <section className="bg-white rounded-3xl p-4 sm:p-5 border border-slate-200/80 shadow-xs space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h3 className="font-extrabold text-base text-slate-900">Worker-wise Labour Payable / कारीगर देय मजदूरी</h3>
+            <p className="text-xs text-slate-500 mt-0.5">Earned from production − paid wages − paid advances; pending records are excluded.</p>
+          </div>
+          <div className="relative w-full sm:w-64">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="search"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search worker..."
+              className="w-full pl-9 pr-3 py-2.5 rounded-xl border border-slate-200 bg-white text-xs font-medium focus:outline-none focus:ring-2 focus:ring-emerald-500"
+            />
+          </div>
+        </div>
+
+        {labourReport.workers.length === 0 ? (
+          <div className="text-center py-10 text-xs text-slate-400">No worker labour records yet.</div>
+        ) : (
+          <>
+            <div className="hidden 2xl:block overflow-x-auto rounded-2xl border border-slate-200">
+              <table className="w-full min-w-[960px] text-left text-xs">
+                <thead className="bg-slate-50 text-[10px] uppercase tracking-wide text-slate-500">
+                  <tr>
+                    <th className="p-3">Worker</th>
+                    <th className="p-3 text-right">Batches</th>
+                    <th className="p-3 text-right">Boxes</th>
+                    <th className="p-3 text-right">Earned</th>
+                    <th className="p-3 text-right">Wages Paid</th>
+                    <th className="p-3 text-right">Advances</th>
+                    <th className="p-3 text-right">Payable / Credit</th>
+                    <th className="p-3 text-right">Action</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {labourReport.workers
+                    .filter((row) => row.workerName.toLowerCase().includes(search.trim().toLowerCase()))
+                    .map((row) => (
+                      <tr key={row.key} className={row.isUnassigned ? 'bg-amber-50/60' : ''}>
+                        <td className="p-3">
+                          <div className="font-bold text-slate-900">{row.workerName}</div>
+                          {!row.isKnownWorker && (
+                            <div className="text-[10px] font-semibold text-amber-700 mt-0.5">
+                              {row.isUnassigned ? 'Historical labour without a unique worker match' : 'Worker ID not found in Worker Master'}
+                            </div>
+                          )}
+                        </td>
+                        <td className="p-3 text-right font-semibold">{formatIndianNumber(row.productionBatchCount)}</td>
+                        <td className="p-3 text-right font-semibold">{formatIndianNumber(row.boxesProduced)}</td>
+                        <td className="p-3 text-right font-bold">{formatINR(row.labourEarned)}</td>
+                        <td className="p-3 text-right text-emerald-800 font-semibold">{formatINR(row.wagePaymentsPaid)}</td>
+                        <td className="p-3 text-right text-amber-700 font-semibold">{formatINR(row.advancesPaid)}</td>
+                        <td className="p-3 text-right">
+                          <div className="font-black text-rose-700">{formatINR(row.remainingPayable)}</div>
+                          {row.creditBalance > 0 && <div className="text-[10px] font-bold text-blue-700 mt-0.5">Credit: {formatINR(row.creditBalance)}</div>}
+                        </td>
+                        <td className="p-3 text-right">
+                          {row.isKnownWorker && row.workerId ? (
+                            <button
+                              type="button"
+                              onClick={() => handleOpenPayLabour(row.workerId!)}
+                              className="px-3 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-[11px] cursor-pointer whitespace-nowrap"
+                            >
+                              Pay Labour
+                            </button>
+                          ) : <span className="text-[10px] text-slate-400">Assign worker to pay</span>}
+                        </td>
+                      </tr>
+                    ))}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 2xl:hidden gap-3">
+              {labourReport.workers
+                .filter((row) => row.workerName.toLowerCase().includes(search.trim().toLowerCase()))
+                .map((row) => (
+                  <article key={row.key} className={`p-4 rounded-2xl border ${row.isUnassigned ? 'bg-amber-50/60 border-amber-200' : 'bg-slate-50 border-slate-200'}`}>
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <h4 className="font-extrabold text-sm text-slate-900 break-words">{row.workerName}</h4>
+                        {!row.isKnownWorker && <p className="text-[10px] font-semibold text-amber-700 mt-1">{row.isUnassigned ? 'No unique Worker Master match' : 'Worker ID not found in Worker Master'}</p>}
+                      </div>
+                      <div className="text-right shrink-0">
+                        <div className="text-[10px] font-bold uppercase text-slate-500">Payable</div>
+                        <div className="text-lg font-black text-rose-700">{formatINR(row.remainingPayable)}</div>
+                      </div>
+                    </div>
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-x-3 gap-y-2 mt-3 pt-3 border-t border-slate-200 text-[11px]">
+                      <div><span className="block text-slate-500">Batches</span><strong>{formatIndianNumber(row.productionBatchCount)}</strong></div>
+                      <div><span className="block text-slate-500">Boxes</span><strong>{formatIndianNumber(row.boxesProduced)}</strong></div>
+                      <div><span className="block text-slate-500">Earned</span><strong>{formatINR(row.labourEarned)}</strong></div>
+                      <div><span className="block text-slate-500">Wages Paid</span><strong className="text-emerald-800">{formatINR(row.wagePaymentsPaid)}</strong></div>
+                      <div><span className="block text-slate-500">Advances</span><strong className="text-amber-700">{formatINR(row.advancesPaid)}</strong></div>
+                      {row.creditBalance > 0 && <div><span className="block text-slate-500">Advance / Credit</span><strong className="text-blue-700">{formatINR(row.creditBalance)}</strong></div>}
+                    </div>
+                    {row.isKnownWorker && row.workerId ? (
+                      <button
+                        type="button"
+                        onClick={() => handleOpenPayLabour(row.workerId!)}
+                        className="mt-3 w-full py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs cursor-pointer"
+                      >
+                        Pay Labour / मजदूरी भुगतान
+                      </button>
+                    ) : <p className="mt-3 text-[11px] font-semibold text-slate-500">Assign the production batch to a Worker Master record to make a labour payment.</p>}
+                  </article>
+                ))}
+            </div>
+          </>
+        )}
+        <p className="text-[11px] text-slate-500 leading-relaxed">Production labour is calculated here only and is not posted again as a wage expense. Overpayment remains a separate Advance / Credit Balance.</p>
+      </section>
 
       {/* Two Column Layout: Workers Roster & Wage Transaction Log */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -258,6 +387,7 @@ export const LabourWagesView: React.FC = () => {
           ) : (
             <div className="divide-y divide-slate-100 text-xs">
               {wages
+                .slice()
                 .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
                 .map((wg) => (
                   <div key={wg.id} className="py-3 flex items-center justify-between gap-3">
@@ -275,7 +405,7 @@ export const LabourWagesView: React.FC = () => {
                       <div>
                         <div className="font-bold text-slate-900 text-xs">{wg.workerName}</div>
                         <div className="text-[11px] text-slate-500">
-                          {formatDate(wg.date)} • {wg.type.replace('_', ' ')}
+                          {formatDate(wg.date)} • {wg.type.replace('_', ' ')} • {wg.paymentMode || 'CASH'}
                           {wg.remarks && ` • ${wg.remarks}`}
                         </div>
                       </div>
@@ -285,7 +415,7 @@ export const LabourWagesView: React.FC = () => {
                       <div className="font-extrabold text-slate-900 text-sm">
                         {formatINR(wg.amount)}
                       </div>
-                      <span className="inline-block mt-0.5 text-[10px] font-bold text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded-full">
+                      <span className={`inline-block mt-0.5 text-[10px] font-bold px-2 py-0.5 rounded-full ${wg.status === 'PAID' ? 'text-emerald-800 bg-emerald-50' : 'text-amber-800 bg-amber-50'}`}>
                         {wg.status}
                       </span>
                     </div>
@@ -416,11 +546,13 @@ export const LabourWagesView: React.FC = () => {
             onClick={() => !submitting && setShowWageModal(false)}
           />
 
-          <div className="relative bg-white rounded-3xl max-w-md w-full shadow-2xl p-6 border border-slate-100 z-10 animate-in zoom-in-95 duration-150">
+          <div className="relative bg-white rounded-3xl max-w-md w-full max-h-[90vh] overflow-y-auto shadow-2xl p-4 sm:p-6 border border-slate-100 z-10 animate-in zoom-in-95 duration-150">
             <h3 className="font-extrabold text-base text-slate-900 mb-1">
-              Record Wage Payout / मजदूरी भुगतान
+              {payLabourOnly ? 'Pay Labour / मजदूरी भुगतान' : 'Record Wage or Advance / मजदूरी या अग्रिम'}
             </h3>
-            <p className="text-xs text-slate-500 mb-4">दैनिक मजदूरी या अग्रिम राशि दर्ज करें</p>
+            <p className="text-xs text-slate-500 mb-4">
+              {payLabourOnly ? `Current pending payable: ${formatINR(selectedWorkerPayable)}` : 'दैनिक मजदूरी, अग्रिम या बोनस दर्ज करें'}
+            </p>
 
             <form onSubmit={handleCreateWageRecord} className="space-y-4">
               <div>
@@ -428,13 +560,17 @@ export const LabourWagesView: React.FC = () => {
                   Worker / कारीगर *
                 </label>
                 <select
+                  id="wage-worker"
+                  aria-label="Worker / कारीगर"
+                  required
+                  disabled={payLabourOnly}
                   value={selectedWorkerForWage?.id || ''}
                   onChange={(e) => {
                     const w = workers.find((w) => w.id === e.target.value);
                     setSelectedWorkerForWage(w || null);
                     if (w) setWageAmount(w.rate);
                   }}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-bold focus:ring-2 focus:ring-emerald-500 focus:outline-none bg-white"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-bold focus:ring-2 focus:ring-emerald-500 focus:outline-none bg-white disabled:bg-slate-100 disabled:text-slate-600"
                 >
                   {workers.map((w) => (
                     <option key={w.id} value={w.id}>
@@ -450,6 +586,8 @@ export const LabourWagesView: React.FC = () => {
                     Entry Type / प्रकार
                   </label>
                   <select
+                    aria-label="Entry Type / प्रकार"
+                    disabled={payLabourOnly}
                     value={recordType}
                     onChange={(e) => setRecordType(e.target.value as WageRecord['type'])}
                     className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-semibold focus:ring-2 focus:ring-emerald-500 focus:outline-none bg-white"
@@ -465,6 +603,7 @@ export const LabourWagesView: React.FC = () => {
                     Date / तारीख
                   </label>
                   <input
+                    aria-label="Date / तारीख"
                     type="date"
                     required
                     value={wageDate}
@@ -474,13 +613,51 @@ export const LabourWagesView: React.FC = () => {
                 </div>
               </div>
 
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
+                    Payment Mode / भुगतान का तरीका *
+                  </label>
+                  <select
+                    aria-label="Payment Mode / भुगतान का तरीका"
+                    required
+                    value={paymentMode}
+                    onChange={(e) => setPaymentMode(e.target.value as PaymentMethod)}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-semibold focus:ring-2 focus:ring-emerald-500 focus:outline-none bg-white"
+                  >
+                    <option value="CASH">Cash / नकद</option>
+                    <option value="UPI">UPI</option>
+                    <option value="BANK_TRANSFER">Bank Transfer / बैंक</option>
+                    <option value="CHEQUE">Cheque / चेक</option>
+                    <option value="OTHER">Other / अन्य</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
+                    Payment Status / स्थिति
+                  </label>
+                  <select
+                    aria-label="Payment Status / स्थिति"
+                    disabled={payLabourOnly}
+                    value={payLabourOnly ? 'PAID' : wageStatus}
+                    onChange={(e) => setWageStatus(e.target.value as WageRecord['status'])}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-semibold focus:ring-2 focus:ring-emerald-500 focus:outline-none bg-white disabled:bg-slate-100 disabled:text-slate-600"
+                  >
+                    <option value="PAID">Paid / भुगतान हुआ</option>
+                    <option value="PENDING">Pending / बाकी</option>
+                  </select>
+                </div>
+              </div>
+
               <div>
                 <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
-                  Amount Paid / राशि (₹) *
+                  {payLabourOnly ? 'Labour Payment Amount / मजदूरी राशि (₹) *' : 'Amount / राशि (₹) *'}
                 </label>
                 <input
+                  aria-label={payLabourOnly ? 'Labour Payment Amount / मजदूरी राशि' : 'Amount / राशि'}
                   type="number"
-                  min="1"
+                  min="0.001"
+                  step="any"
                   required
                   value={wageAmount}
                   onChange={(e) =>
@@ -495,6 +672,7 @@ export const LabourWagesView: React.FC = () => {
                   Remarks / टिप्पणी
                 </label>
                 <input
+                  aria-label="Remarks / टिप्पणी"
                   type="text"
                   value={remarks}
                   onChange={(e) => setRemarks(e.target.value)}
@@ -513,10 +691,10 @@ export const LabourWagesView: React.FC = () => {
                 </button>
                 <button
                   type="submit"
-                  disabled={submitting}
+                  disabled={submitting || !selectedWorkerForWage || !wageAmount}
                   className="flex-1 py-3 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs shadow-md transition-all cursor-pointer disabled:opacity-50"
                 >
-                  {submitting ? 'Saving...' : 'Record Payout / भुगतान दर्ज करें'}
+                  {submitting ? 'Saving...' : payLabourOnly ? 'Pay Labour / भुगतान करें' : 'Record Payout / भुगतान दर्ज करें'}
                 </button>
               </div>
             </form>
