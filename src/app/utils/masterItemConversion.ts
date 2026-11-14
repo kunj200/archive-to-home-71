@@ -95,7 +95,7 @@ export function convertMasterItemRecord(
     unit: edits.unit || source.unit || source.sellingUnit || 'PCS',
     avgRate: edits.purchaseRate > 0 ? edits.purchaseRate : previousAverage,
     isPatti: edits.category === 'PATTI' || edits.unit === 'KG',
-    materialRole: edits.category === 'PATTI' ? 'PATTI' : source.materialRole,
+    ...(edits.category === 'PATTI' ? { materialRole: 'PATTI' } : {}),
   };
 }
 
