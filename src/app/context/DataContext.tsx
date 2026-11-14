@@ -1773,9 +1773,9 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     try {
       await setDoc(doc(db, 'boms', id), newBOM);
 
-      // Link to product if product has no bomId
-      if (data.productId) {
-        await updateDoc(doc(db, 'products', data.productId), {
+      // Keep the recipe link valid even if its linked master is currently a raw material.
+      if (data.productId && inventoryItems.some((item) => item.id === data.productId)) {
+        await updateDoc(doc(db, getInventoryCollection(data.productId), data.productId), {
           bomId: id,
           estCost: data.estimatedCostPerUnit,
         });
@@ -1794,8 +1794,8 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
         ...data,
         updatedAt: new Date().toISOString(),
       });
-      if (data.productId && data.estimatedCostPerUnit !== undefined) {
-        await updateDoc(doc(db, 'products', data.productId), {
+      if (data.productId && data.estimatedCostPerUnit !== undefined && inventoryItems.some((item) => item.id === data.productId)) {
+        await updateDoc(doc(db, getInventoryCollection(data.productId), data.productId), {
           estCost: data.estimatedCostPerUnit,
         });
       }
@@ -1892,7 +1892,8 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       // 5. Stock Sufficiency Check & Patti Conversion Check
       for (const item of itemsToDeduct) {
-        const mat = materials.find((m) => m.id === item.materialId);
+        const mat = inventoryItems.find((m) => m.id === item.materialId);
+        if (!mat) throw new Error(`Recipe component not found: "${item.materialName}" (${item.materialId})`);
         const isPattiItem = mat?.isPatti || mat?.category === 'PATTI' || item.role === 'PATTI';
 
         if (isPattiItem) {
@@ -1925,7 +1926,9 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       // 6. Perform inventory deductions and ledger logging
       for (const item of itemsToDeduct) {
         if (item.quantity > 0) {
-          const mat = materials.find((m) => m.id === item.materialId);
+          const mat = inventoryItems.find((m) => m.id === item.materialId);
+          const componentCollection = getInventoryCollection(item.materialId);
+          const componentItemType = componentCollection === 'materials' ? 'MATERIAL' : 'BOX';
           const isPattiItem = mat?.isPatti || mat?.category === 'PATTI' || item.role === 'PATTI';
 
           if (isPattiItem && mat?.piecesPerKg && mat.piecesPerKg > 0) {
@@ -1934,7 +1937,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
             const currentMatStock = mat ? (mat.currentStock || 0) : 0;
             const newMatStock = Math.max(0, Math.round((currentMatStock - kgToDeduct) * 1000) / 1000);
 
-            batch.update(doc(db, 'materials', item.materialId), {
+            batch.update(doc(db, componentCollection, item.materialId), {
               currentStock: increment(-kgToDeduct),
               updatedAt: new Date().toISOString(),
             });
@@ -1943,7 +1946,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
             const matLedgerEntry: StockLedger = {
               id: matLedgerId,
               userId: user.uid,
-              itemType: 'MATERIAL',
+              itemType: componentItemType,
               itemId: item.materialId,
               itemName: item.materialName,
               date: data.date,
@@ -1960,7 +1963,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
             const currentMatStock = mat ? mat.currentStock : 0;
             const newMatStock = Math.max(0, currentMatStock - item.quantity);
 
-            batch.update(doc(db, 'materials', item.materialId), {
+            batch.update(doc(db, componentCollection, item.materialId), {
               currentStock: increment(-item.quantity),
               updatedAt: new Date().toISOString(),
             });
@@ -1969,7 +1972,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
             const matLedgerEntry: StockLedger = {
               id: matLedgerId,
               userId: user.uid,
-              itemType: 'MATERIAL',
+              itemType: componentItemType,
               itemId: item.materialId,
               itemName: item.materialName,
               date: data.date,
