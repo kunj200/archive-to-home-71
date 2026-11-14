@@ -584,6 +584,7 @@ export const LabourWagesView: React.FC = () => {
                     Entry Type / प्रकार
                   </label>
                   <select
+                    disabled={payLabourOnly}
                     value={recordType}
                     onChange={(e) => setRecordType(e.target.value as WageRecord['type'])}
                     className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-semibold focus:ring-2 focus:ring-emerald-500 focus:outline-none bg-white"
@@ -608,13 +609,48 @@ export const LabourWagesView: React.FC = () => {
                 </div>
               </div>
 
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
+                    Payment Mode / भुगतान का तरीका *
+                  </label>
+                  <select
+                    required
+                    value={paymentMode}
+                    onChange={(e) => setPaymentMode(e.target.value as PaymentMethod)}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-semibold focus:ring-2 focus:ring-emerald-500 focus:outline-none bg-white"
+                  >
+                    <option value="CASH">Cash / नकद</option>
+                    <option value="UPI">UPI</option>
+                    <option value="BANK_TRANSFER">Bank Transfer / बैंक</option>
+                    <option value="CHEQUE">Cheque / चेक</option>
+                    <option value="OTHER">Other / अन्य</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
+                    Payment Status / स्थिति
+                  </label>
+                  <select
+                    disabled={payLabourOnly}
+                    value={payLabourOnly ? 'PAID' : wageStatus}
+                    onChange={(e) => setWageStatus(e.target.value as WageRecord['status'])}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-semibold focus:ring-2 focus:ring-emerald-500 focus:outline-none bg-white disabled:bg-slate-100 disabled:text-slate-600"
+                  >
+                    <option value="PAID">Paid / भुगतान हुआ</option>
+                    <option value="PENDING">Pending / बाकी</option>
+                  </select>
+                </div>
+              </div>
+
               <div>
                 <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
-                  Amount Paid / राशि (₹) *
+                  {payLabourOnly ? 'Labour Payment Amount / मजदूरी राशि (₹) *' : 'Amount / राशि (₹) *'}
                 </label>
                 <input
                   type="number"
-                  min="1"
+                  min="0.001"
+                  step="any"
                   required
                   value={wageAmount}
                   onChange={(e) =>
@@ -647,10 +683,10 @@ export const LabourWagesView: React.FC = () => {
                 </button>
                 <button
                   type="submit"
-                  disabled={submitting}
+                  disabled={submitting || !selectedWorkerForWage || !wageAmount}
                   className="flex-1 py-3 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs shadow-md transition-all cursor-pointer disabled:opacity-50"
                 >
-                  {submitting ? 'Saving...' : 'Record Payout / भुगतान दर्ज करें'}
+                  {submitting ? 'Saving...' : payLabourOnly ? 'Pay Labour / भुगतान करें' : 'Record Payout / भुगतान दर्ज करें'}
                 </button>
               </div>
             </form>
