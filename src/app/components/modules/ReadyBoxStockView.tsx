@@ -781,7 +781,7 @@ export const ReadyBoxStockView: React.FC = () => {
                   </label>
                   <input
                     type="number"
-                    step="0.1"
+                    step="any"
                     min="1"
                     required
                     value={salePrice}
@@ -796,7 +796,7 @@ export const ReadyBoxStockView: React.FC = () => {
                   </label>
                   <input
                     type="number"
-                    step="0.1"
+                    step="any"
                     min="0"
                     value={estCost}
                     onChange={(e) => setEstCost(e.target.value === '' ? '' : Number(e.target.value))}

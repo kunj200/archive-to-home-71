@@ -410,7 +410,7 @@ export const ProductionBOMView: React.FC = () => {
                   </label>
                   <input
                     type="number"
-                    step="0.1"
+                    step="any"
                     min="0"
                     value={labourCostPerUnit}
                     onChange={(e) =>
@@ -426,7 +426,7 @@ export const ProductionBOMView: React.FC = () => {
                   </label>
                   <input
                     type="number"
-                    step="0.1"
+                    step="any"
                     min="0"
                     value={printingCostPerUnit}
                     onChange={(e) =>
