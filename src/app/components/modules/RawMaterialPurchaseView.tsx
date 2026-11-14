@@ -18,7 +18,6 @@ import {
   Printer,
   Edit2,
   X,
-  RefreshCw,
   Building2,
   CheckCircle2,
   Percent,
@@ -176,26 +175,10 @@ export const RawMaterialPurchaseView: React.FC = () => {
   const [editNotes, setEditNotes] = useState('');
   const [editLines, setEditLines] = useState<PurchaseItem[]>([]);
 
-  // Default Historical 8 Items for Karni Productions (used for fallback display & 1-click restore)
-  const defaultHistItems: PurchaseItem[] = [
-    { materialId: 'mat_bottom_1kg', materialName: '1 KG Bottom', quantity: 1500, unit: 'PCS', rate: 2.50, amount: 3750 },
-    { materialId: 'mat_bottom_half_kg', materialName: '1/2 KG Bottom', quantity: 1500, unit: 'PCS', rate: 1.50, amount: 2250 },
-    { materialId: 'mat_bottom_2kg', materialName: '2 KG Bottom', quantity: 200, unit: 'PCS', rate: 3.75, amount: 750 },
-    { materialId: 'mat_bottom_qtr_kg', materialName: '1/4 KG Bottom', quantity: 600, unit: 'PCS', rate: 1.15, amount: 690 },
-    { materialId: 'mat_folding_1kg', materialName: '1 KG Folding (Common)', quantity: 1800, unit: 'PCS', rate: 2.00, amount: 3600 },
-    { materialId: 'mat_folding_half_kg', materialName: '1/2 KG Folding', quantity: 1600, unit: 'PCS', rate: 1.60, amount: 2560 },
-    { materialId: 'mat_folding_qtr_kg', materialName: '1/4 KG Pin Folding', quantity: 500, unit: 'PCS', rate: 0.90, amount: 450 },
-    { materialId: 'mat_patti_unallocated', materialName: 'General / Unallocated Patti', quantity: 32.400, unit: 'KG', rate: 75.00, amount: 2430, isPatti: true, isUnallocatedPatti: true },
-  ];
-
   // Helper to safely get all items from a purchase bill
   const getPurchaseItems = (p: Purchase): PurchaseItem[] => {
     if (p.items && p.items.length > 0) {
       return p.items;
-    }
-    // If it's the known historical bill and items were missing, return the verified 8 items
-    if (p.billNo === 'PUR-HIST-20261011' || p.id === 'pur_hist_20261011' || p.totalAmount === 16480) {
-      return defaultHistItems;
     }
     // Single item fallback
     if (p.materialName || p.quantity) {
@@ -540,42 +523,6 @@ export const RawMaterialPurchaseView: React.FC = () => {
     }
   };
 
-  // 1-Click Restore for Historical Bill PUR-HIST-20261011
-  const handleRestoreHistoricalItems = async (purchaseId: string) => {
-    setSubmitting(true);
-    try {
-      await updatePurchase(purchaseId, {
-        items: defaultHistItems,
-        materialName: '8 Items (Bottoms, Foldings, Patti)',
-        quantity: 7700,
-        subtotal: 16480,
-        totalAmount: 16480,
-        vendorName: 'मयंक बाकोलिया, सुजानगढ़',
-        billNo: 'PUR-HIST-20261011',
-        paymentStatus: 'CREDIT',
-        paymentMode: 'CREDIT',
-        balanceDue: 16480,
-        notes: 'First Material Purchase Bill / प्रथम खरीद बिल (11 अक्टूबर 2026) - मयंक बाकोलिया, सुजानगढ़ (कुल ₹16,480)',
-      });
-
-      if (viewingPurchase && viewingPurchase.id === purchaseId) {
-        setViewingPurchase({
-          ...viewingPurchase,
-          items: defaultHistItems,
-          materialName: '8 Items (Bottoms, Foldings, Patti)',
-          quantity: 7700,
-          subtotal: 16480,
-          totalAmount: 16480,
-          balanceDue: 16480,
-        });
-      }
-    } catch (err) {
-      console.error(err);
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
   // Filter purchases
   const filteredPurchases = purchases
     .filter((p) => {
@@ -659,7 +606,7 @@ export const RawMaterialPurchaseView: React.FC = () => {
           type="text"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          placeholder="सप्लायर, सामग्री या बिल नंबर से खोजें (e.g. मयंक बाकोलिया, 1 KG Bottom, PUR-HIST)..."
+          placeholder="सप्लायर, सामग्री या बिल नंबर से खोजें..."
           className="w-full pl-11 pr-4 py-3 rounded-2xl border border-slate-200 bg-white text-xs lg:text-sm font-medium focus:outline-none focus:ring-2 focus:ring-emerald-700 shadow-xs"
         />
       </div>
@@ -1192,24 +1139,6 @@ export const RawMaterialPurchaseView: React.FC = () => {
                 </div>
               )}
 
-              {/* If it's the historical bill and items array was missing in Firestore, provide 1-click restore */}
-              {(viewingPurchase.billNo === 'PUR-HIST-20261011' || viewingPurchase.id === 'pur_hist_20261011') &&
-                (!viewingPurchase.items || viewingPurchase.items.length === 0) && (
-                  <div className="p-3 bg-amber-50 rounded-xl border border-amber-200 flex items-center justify-between text-xs text-amber-900">
-                    <div>
-                      <strong>Restore Items:</strong> Historical purchase items are displayed above. Click to permanently sync into Firestore.
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => handleRestoreHistoricalItems(viewingPurchase.id)}
-                      disabled={submitting}
-                      className="px-3 py-1.5 rounded-lg bg-amber-700 hover:bg-amber-800 text-white font-bold text-xs flex items-center gap-1 cursor-pointer"
-                    >
-                      <RefreshCw className="w-3 h-3" />
-                      <span>{submitting ? 'Saving...' : 'Sync into Firestore'}</span>
-                    </button>
-                  </div>
-                )}
             </div>
           </div>
         </div>
