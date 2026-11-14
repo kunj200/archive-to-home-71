@@ -40,9 +40,16 @@ import {
 import { getTodayDate } from '../utils/formatters';
 import { calculateMaterialStockValue, calculatePurchaseCostState } from '../utils/inventoryCalculations';
 import { planConsumptionEdit, planFinishedStockEdit, toStockUnits } from '../utils/productionEdit';
+import {
+  moveMasterItemBetweenCollections,
+  type MasterItemEditValues,
+  type MasterItemType,
+} from '../utils/masterItemConversion';
 
 interface DataContextType {
   materials: Material[];
+  /** Raw materials plus ready boxes used as components; selection lists still use materials/products. */
+  inventoryItems: Material[];
   purchases: Purchase[];
   products: Product[];
   boms: BOM[];
@@ -154,6 +161,7 @@ interface DataContextType {
   addProduct: (data: Omit<Product, 'id' | 'userId' | 'createdAt'>) => Promise<string>;
   updateProduct: (id: string, data: Partial<Product>) => Promise<void>;
   deleteProduct: (id: string) => Promise<void>;
+  convertMasterItemType: (id: string, targetType: MasterItemType, data: MasterItemEditValues) => Promise<void>;
   adjustProductStock: (id: string, newStock: number, reason: string) => Promise<void>;
 
   // BOM Actions
@@ -342,6 +350,25 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   // ID generator
   const createId = () => `${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
+
+  // Recipes keep their component IDs when a master changes type. Resolve those IDs in both
+  // collections, while normal purchase/sales selectors continue to use only their own type.
+  const inventoryItems = useMemo<Material[]>(() => {
+    const materialIds = new Set(materials.map((item) => item.id));
+    const productComponents = products
+      .filter((product) => !materialIds.has(product.id))
+      .map((product: any) => ({
+        ...product,
+        unit: product.unit || product.sellingUnit || 'PCS',
+        avgRate: product.avgRate ?? product.estCost ?? 0,
+        purchaseRate: product.purchaseRate ?? product.estCost ?? 0,
+        sellingRate: product.sellingRate ?? product.salePrice ?? 0,
+      }));
+    return [...materials, ...productComponents];
+  }, [materials, products]);
+
+  const getInventoryCollection = (id: string) =>
+    materials.some((item) => item.id === id) ? 'materials' : 'products';
 
   // ===================== MATERIAL ACTIONS =====================
   const addMaterial = async (data: Omit<Material, 'id' | 'userId' | 'createdAt'>) => {
@@ -1664,6 +1691,37 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
+  const convertMasterItemType = async (
+    id: string,
+    targetType: MasterItemType,
+    data: MasterItemEditValues,
+  ) => {
+    if (!user) throw new Error('User not authenticated');
+    const changedAt = new Date().toISOString();
+    const result = moveMasterItemBetweenCollections(
+      materials as any,
+      products as any,
+      id,
+      targetType,
+      data,
+      changedAt,
+    );
+    const sourceCollection = result.sourceType === 'MATERIAL' ? 'materials' : 'products';
+    const targetCollection = targetType === 'MATERIAL' ? 'materials' : 'products';
+
+    try {
+      // One atomic operation: the same ID appears in exactly one master collection afterwards.
+      // No transaction or stock-ledger document is added, deleted, or rewritten.
+      const batch = writeBatch(db);
+      batch.set(doc(db, targetCollection, id), result.record);
+      batch.delete(doc(db, sourceCollection, id));
+      await batch.commit();
+    } catch (err) {
+      handleFirestoreError(err, OperationType.UPDATE, `${sourceCollection}/${id}`);
+      throw err;
+    }
+  };
+
   const adjustProductStock = async (id: string, newStock: number, reason: string) => {
     if (!user) throw new Error('User not authenticated');
     const prod = products.find((p) => p.id === id);
@@ -2551,6 +2609,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     <DataContext.Provider
       value={{
         materials,
+        inventoryItems,
         purchases,
         products,
         boms,
@@ -2596,6 +2655,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
         addProduct,
         updateProduct,
         deleteProduct,
+        convertMasterItemType,
         adjustProductStock,
 
         addBOM,
