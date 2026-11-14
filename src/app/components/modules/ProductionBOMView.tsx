@@ -417,6 +417,7 @@ export const ProductionBOMView: React.FC = () => {
                   <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
                     Labour Cost / Box (₹)
                   </label>
+                  <p className="mb-1.5 text-[10px] leading-relaxed text-slate-500">Used for production labour. Enter ₹0 for trading products; worker rates are not added.</p>
                   <input
                     type="number"
                     step="any"

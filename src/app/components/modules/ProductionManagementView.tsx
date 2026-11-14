@@ -869,6 +869,69 @@ export const ProductionManagementView: React.FC = () => {
           </div>
         </div>
       )}
+
+      {/* Explicit deletion confirmation and stock-safety feedback */}
+      {deletingBatch && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4">
+          <div
+            className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs"
+            onClick={() => !deleting && setDeletingBatch(null)}
+          />
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="delete-batch-title"
+            className="relative z-10 w-full max-w-md max-h-[90vh] overflow-y-auto rounded-3xl border border-rose-100 bg-white p-5 sm:p-6 shadow-2xl"
+          >
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-2xl bg-rose-100 text-rose-700 flex items-center justify-center shrink-0">
+                <Trash2 className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 id="delete-batch-title" className="text-lg font-extrabold text-slate-900">Delete Production Batch?</h3>
+                <p className="mt-1 text-xs leading-relaxed text-slate-500">This removes the batch and reverses its stock movements. Wage payments and advances remain unchanged.</p>
+              </div>
+            </div>
+
+            <dl className="mt-5 space-y-2 rounded-2xl border border-slate-200 bg-slate-50 p-4 text-xs">
+              <div className="flex justify-between gap-4"><dt className="text-slate-500">Batch Number</dt><dd className="font-mono font-bold text-slate-900 text-right">{deletingBatch.batchNumber}</dd></div>
+              <div className="flex justify-between gap-4"><dt className="text-slate-500">Product</dt><dd className="font-bold text-slate-900 text-right">{deletingBatch.productName}</dd></div>
+              <div className="flex justify-between gap-4"><dt className="text-slate-500">Production Date</dt><dd className="font-bold text-slate-900 text-right">{formatDate(deletingBatch.date)}</dd></div>
+              <div className="flex justify-between gap-4"><dt className="text-slate-500">Quantity</dt><dd className="font-bold text-slate-900 text-right">{formatIndianNumber(deletingBatch.quantityProduced)} PCS</dd></div>
+              <div className="flex justify-between gap-4"><dt className="text-slate-500">Labour Reversed</dt><dd className="font-bold text-slate-900 text-right">{formatINR(deletingBatch.totalLabourCost || 0)}</dd></div>
+            </dl>
+
+            <p className="mt-4 text-[11px] leading-relaxed text-amber-800 rounded-xl bg-amber-50 border border-amber-200 p-3">
+              Bottom, Folding and Patti consumption will be restored, and {formatIndianNumber(deletingBatch.quantityProduced)} finished boxes will be removed. Deletion is blocked if that finished quantity is no longer available.
+            </p>
+
+            {deleteError && (
+              <div role="alert" className="mt-4 rounded-xl border border-rose-300 bg-rose-50 p-3 text-xs font-semibold leading-relaxed text-rose-800">
+                {deleteError}
+              </div>
+            )}
+
+            <div className="mt-5 flex flex-col-reverse sm:flex-row gap-3">
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={() => setDeletingBatch(null)}
+                className="flex-1 py-3 rounded-xl border border-slate-300 text-slate-700 font-bold text-xs hover:bg-slate-50 disabled:opacity-50 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={handleConfirmDelete}
+                className="flex-1 py-3 rounded-xl bg-rose-700 hover:bg-rose-800 text-white font-bold text-xs disabled:opacity-50 cursor-pointer"
+              >
+                {deleting ? 'Deleting & Reversing Stock...' : 'Delete Batch & Reverse Stock'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
