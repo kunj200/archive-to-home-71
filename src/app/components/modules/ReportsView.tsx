@@ -158,7 +158,7 @@ export const ReportsView: React.FC = () => {
       <div className="bg-white rounded-3xl p-4 sm:p-8 border border-slate-200/80 shadow-xs space-y-6 min-w-0">
         {/* Printable Business Letterhead */}
         <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 border-b border-slate-200 pb-4">
-          <div className="flex items-center gap-3">
+          <div className="flex min-w-0 flex-col sm:flex-row sm:items-center gap-3">
             <img
               src={businessProfile?.logoUrl || '/assets/aistudio/Karni_Sweets_Box_Production_Logo_d8c55bd2.png'}
               alt="Karni Productions"
@@ -182,7 +182,7 @@ export const ReportsView: React.FC = () => {
             </div>
           </div>
 
-          <div className="text-right">
+          <div className="text-left sm:text-right">
             <span className="inline-block px-3 py-1 rounded-lg bg-emerald-100 text-emerald-900 font-extrabold text-xs uppercase">
               OFFICIAL BUSINESS REGISTER
             </span>
