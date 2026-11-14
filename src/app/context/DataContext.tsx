@@ -70,6 +70,7 @@ interface DataContextType {
   // Purchase Actions
   addPurchase: (data: Omit<Purchase, 'id' | 'userId' | 'createdAt'>) => Promise<string>;
   updatePurchase: (id: string, data: Partial<Purchase>) => Promise<void>;
+  updatePurchaseBill: (id: string, data: Partial<Purchase>) => Promise<void>;
   deletePurchase: (id: string) => Promise<void>;
   recordMultiItemPurchase: (data: {
     vendorName: string;
@@ -165,6 +166,10 @@ interface DataContextType {
       allowNegativeStock?: boolean;
     }
   ) => Promise<string>;
+  updateProductionBatch: (
+    id: string,
+    data: Omit<ProductionBatch, 'id' | 'userId' | 'createdAt'> & { allowNegativeStock?: boolean }
+  ) => Promise<void>;
 
   // Sales Actions
   recordSale: (data: Omit<Sale, 'id' | 'userId' | 'createdAt'>) => Promise<string>;
@@ -2437,6 +2442,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
         addPurchase,
         updatePurchase,
+        updatePurchaseBill,
         deletePurchase,
         recordMultiItemPurchase,
 
@@ -2462,6 +2468,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
         deleteBOM,
 
         recordProductionBatch,
+        updateProductionBatch,
         recordSale,
 
         addCustomer,
