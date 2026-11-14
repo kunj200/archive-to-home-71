@@ -4,6 +4,10 @@ import { useData } from '../../context/DataContext';
 import { formatINR, formatIndianNumber, formatDate, getTodayDate } from '../../utils/formatters';
 import { Material, Product, MaterialCategory, UnitType } from '../../types';
 import {
+  getMasterItemReferenceImpact,
+  type MasterItemType,
+} from '../../utils/masterItemConversion';
+import {
   Package,
   Boxes,
   Plus,
@@ -28,10 +32,16 @@ export const ProductMasterView: React.FC = () => {
   const {
     materials,
     products,
+    purchases,
+    boms,
+    productionBatches,
+    sales,
+    stockLedger,
     addMaterial,
     updateMaterial,
     addProduct,
     updateProduct,
+    convertMasterItemType,
     businessProfile,
   } = useData();
 
@@ -61,6 +71,9 @@ export const ProductMasterView: React.FC = () => {
   } | null>(null);
 
   const [submitting, setSubmitting] = useState(false);
+  const [originalItemType, setOriginalItemType] = useState<MasterItemType | null>(null);
+  const [typeChangeConfirmed, setTypeChangeConfirmed] = useState(false);
+  const [saveError, setSaveError] = useState('');
 
   // Unified items list
   interface UnifiedMasterItem {
@@ -95,6 +108,9 @@ export const ProductMasterView: React.FC = () => {
       currentStock: m.currentStock || 0,
       minStockAlert: m.minStockAlert || 0,
       isActive: m.isActive !== false, // default true
+      hsnCode: (m as any).hsnCode || '',
+      size: (m as any).size || '',
+      notes: (m as any).notes || '',
       isPatti: m.isPatti || m.category === 'PATTI',
       rawItem: m,
     }));
@@ -113,6 +129,7 @@ export const ProductMasterView: React.FC = () => {
       minStockAlert: p.minStockAlert || 0,
       isActive: (p as any).isActive !== false, // default true
       hsnCode: p.hsnCode || '4819',
+      notes: (p as any).notes || '',
       rawItem: p,
     }));
 
@@ -160,7 +177,10 @@ export const ProductMasterView: React.FC = () => {
   const totalLowStock = allItems.filter((i) => i.currentStock <= i.minStockAlert).length;
   const totalActive = allItems.filter((i) => i.isActive).length;
 
-  const handleOpenAdd = (type: 'MATERIAL' | 'PRODUCT' = 'MATERIAL') => {
+  const handleOpenAdd = (type: MasterItemType = 'MATERIAL') => {
+    setOriginalItemType(null);
+    setTypeChangeConfirmed(false);
+    setSaveError('');
     setEditingItem({
       itemType: type,
       name: '',
@@ -180,6 +200,9 @@ export const ProductMasterView: React.FC = () => {
   };
 
   const handleOpenEdit = (item: UnifiedMasterItem) => {
+    setOriginalItemType(item.itemType);
+    setTypeChangeConfirmed(false);
+    setSaveError('');
     setEditingItem({
       id: item.id,
       itemType: item.itemType,
