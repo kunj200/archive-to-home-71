@@ -224,7 +224,7 @@ export const LabourWagesView: React.FC = () => {
           <div className="text-center py-10 text-xs text-slate-400">No worker labour records yet.</div>
         ) : (
           <>
-            <div className="hidden xl:block overflow-x-auto rounded-2xl border border-slate-200">
+            <div className="hidden 2xl:block overflow-x-auto rounded-2xl border border-slate-200">
               <table className="w-full min-w-[960px] text-left text-xs">
                 <thead className="bg-slate-50 text-[10px] uppercase tracking-wide text-slate-500">
                   <tr>
@@ -277,7 +277,7 @@ export const LabourWagesView: React.FC = () => {
               </table>
             </div>
 
-            <div className="xl:hidden space-y-3">
+            <div className="grid grid-cols-1 md:grid-cols-2 2xl:hidden gap-3">
               {labourReport.workers
                 .filter((row) => row.workerName.toLowerCase().includes(search.trim().toLowerCase()))
                 .map((row) => (
