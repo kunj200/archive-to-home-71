@@ -222,6 +222,38 @@ export const ProductMasterView: React.FC = () => {
     setShowModal(true);
   };
 
+  const isTypeChange = Boolean(
+    editingItem?.id && originalItemType && editingItem.itemType !== originalItemType
+  );
+
+  const conversionImpact = useMemo(() => {
+    if (!editingItem?.id || !isTypeChange) return null;
+    return getMasterItemReferenceImpact(editingItem.id, {
+      purchases,
+      boms,
+      products,
+      productionBatches,
+      sales,
+      stockLedger,
+    });
+  }, [editingItem?.id, isTypeChange, purchases, boms, products, productionBatches, sales, stockLedger]);
+
+  const handleItemTypeChange = (targetType: MasterItemType) => {
+    if (!editingItem || editingItem.itemType === targetType) return;
+    const materialCategories = ['BOTTOM', 'FOLDING', 'PATTI', 'BOARD', 'PAPER', 'GLUE', 'FILM', 'FOIL', 'RIBBON', 'ACCESSORIES', 'OTHER'];
+    const productCategories = ['SWEET_BOX', 'KAJU_KATLI', 'MITHAI_MIX', 'LADOO', 'DRY_FRUIT', 'WEDDING_GIFT', 'FANCY_RIGID', 'WINDOW_BOX', 'OTHER'];
+    const allowed = targetType === 'MATERIAL' ? materialCategories : productCategories;
+    setEditingItem({
+      ...editingItem,
+      itemType: targetType,
+      category: allowed.includes(editingItem.category)
+        ? editingItem.category
+        : (targetType === 'MATERIAL' ? 'OTHER' : 'SWEET_BOX'),
+    });
+    setTypeChangeConfirmed(false);
+    setSaveError('');
+  };
+
   const handleToggleStatus = async (item: UnifiedMasterItem) => {
     try {
       const newStatus = !item.isActive;
