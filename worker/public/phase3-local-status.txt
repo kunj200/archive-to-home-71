@@ -1,2 +1,0 @@
-Phase 3 local static-assets binding is working.
-This status file is not the SweetBox Manager frontend. The approved existing frontend build is connected in a later integration step without redesigning it.
