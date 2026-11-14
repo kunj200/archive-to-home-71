@@ -19,3 +19,9 @@
 - [x] Replace the production free-text worker field with an unselected, mandatory dropdown of active Worker Master records.
 - [x] Save worker ID and name, restore the saved worker during edits, and handle missing or inactive workers without changing worker records.
 - [x] Run focused tests and verify new/edit validation and mobile layout without saving business transactions.
+
+# Worker-wise labour payable
+
+- [ ] Calculate live worker-wise earned labour, paid wages, paid advances, payable, and credit using production worker IDs and exact-name legacy matching.
+- [ ] Add summary cards, a responsive worker payable register, unassigned labour, and a Pay Labour workflow with payment mode and notes.
+- [ ] Prevent repeated-click duplicate payments and test multiple workers, partial payments, advances, pending records, credits, and mobile layout without changing existing records.
