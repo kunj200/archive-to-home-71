@@ -383,8 +383,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         </div>
 
         {/* Bar chart representation */}
-        <div className="max-w-full overflow-x-auto">
-        <div className="grid min-w-[300px] grid-cols-7 gap-2 lg:gap-4 items-end h-44 pt-4 border-b border-slate-100">
+        <div className="grid min-w-0 grid-cols-7 gap-2 lg:gap-4 items-end h-44 pt-4 border-b border-slate-100">
           {last7Days.map((d, idx) => {
             const prodHeight = Math.max(8, Math.min(100, (d.prodCount / maxDailyProd) * 100));
             const saleHeight = Math.max(8, Math.min(100, (d.saleAmount / maxDailySale) * 100));
@@ -400,7 +399,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     tabIndex={0}
                     aria-label={`${d.dayLabel} production: ${d.prodCount} boxes`}
                   >
-                    <span className="opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 absolute -top-6 left-1/2 -translate-x-1/2 bg-slate-800 text-white text-[9px] px-1.5 py-0.5 rounded font-bold whitespace-nowrap transition-opacity pointer-events-none z-10">
+                    <span className="hidden sm:block opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 absolute -top-6 left-1/2 -translate-x-1/2 bg-slate-800 text-white text-[9px] px-1.5 py-0.5 rounded font-bold whitespace-nowrap transition-opacity pointer-events-none z-10">
                       {d.prodCount} pcs
                     </span>
                   </div>
@@ -413,7 +412,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     tabIndex={0}
                     aria-label={`${d.dayLabel} sales: ₹${d.saleAmount}`}
                   >
-                    <span className="opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 absolute -top-6 left-1/2 -translate-x-1/2 bg-slate-800 text-white text-[9px] px-1.5 py-0.5 rounded font-bold whitespace-nowrap transition-opacity pointer-events-none z-10">
+                    <span className="hidden sm:block opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 absolute -top-6 left-1/2 -translate-x-1/2 bg-slate-800 text-white text-[9px] px-1.5 py-0.5 rounded font-bold whitespace-nowrap transition-opacity pointer-events-none z-10">
                       ₹{d.saleAmount}
                     </span>
                   </div>
@@ -428,7 +427,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               </div>
             );
           })}
-        </div>
         </div>
       </div>
 
