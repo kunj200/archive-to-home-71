@@ -177,38 +177,27 @@ export const LabourWagesView: React.FC = () => {
         </div>
       </div>
 
-      {/* Metrics */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+      {/* Live labour payable summary */}
+      <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">
         <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-xs">
-          <div className="text-[11px] font-bold text-slate-500 uppercase">Active Staff</div>
-          <div className="text-lg font-black text-slate-900 mt-0.5">{workers.length}</div>
-          <div className="text-[10px] text-slate-400">कुल सक्रिय कारीगर</div>
+          <div className="text-[11px] font-bold text-slate-500 uppercase">Total Labour Earned</div>
+          <div className="text-lg font-black text-slate-900 mt-0.5">{formatINR(labourReport.totalLabourEarned)}</div>
+          <div className="text-[10px] text-slate-400">कुल अर्जित मजदूरी • Production batches</div>
         </div>
-
         <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-xs">
-          <div className="text-[11px] font-bold text-slate-500 uppercase">Total Wages Paid</div>
-          <div className="text-lg font-black text-emerald-800 mt-0.5">
-            {formatINR(totalWagesPaid)}
-          </div>
-          <div className="text-[10px] text-emerald-700">कुल वितरित मजदूरी</div>
+          <div className="text-[11px] font-bold text-slate-500 uppercase">Total Labour Paid</div>
+          <div className="text-lg font-black text-emerald-800 mt-0.5">{formatINR(labourReport.totalLabourPaid)}</div>
+          <div className="text-[10px] text-emerald-700">कुल भुगतान • PAID wages only</div>
         </div>
-
         <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-xs">
-          <div className="text-[11px] font-bold text-slate-500 uppercase">Wage Records</div>
-          <div className="text-lg font-black text-slate-900 mt-0.5">{wages.length}</div>
-          <div className="text-[10px] text-slate-400">दर्ज हाजिरी व भुगतान</div>
+          <div className="text-[11px] font-bold text-slate-500 uppercase">Total Advances</div>
+          <div className="text-lg font-black text-amber-700 mt-0.5">{formatINR(labourReport.totalAdvances)}</div>
+          <div className="text-[10px] text-amber-700">कुल अग्रिम • PAID advances only</div>
         </div>
-
-        <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-xs">
-          <div className="text-[11px] font-bold text-slate-500 uppercase">Pending Advances</div>
-          <div className="text-lg font-black text-amber-700 mt-0.5">
-            {formatINR(
-              wages
-                .filter((w) => w.type === 'ADVANCE')
-                .reduce((sum, w) => sum + (w.amount || 0), 0)
-            )}
-          </div>
-          <div className="text-[10px] text-amber-700">कारीगरों को दिया गया अग्रिम</div>
+        <div className="bg-white p-4 rounded-2xl border border-rose-200 shadow-xs">
+          <div className="text-[11px] font-bold text-rose-600 uppercase">Pending Labour Payable</div>
+          <div className="text-lg font-black text-rose-700 mt-0.5">{formatINR(labourReport.totalPendingPayable)}</div>
+          <div className="text-[10px] text-slate-500">अभी देय मजदूरी • Credit: {formatINR(labourReport.totalCreditBalance)}</div>
         </div>
       </div>
 
