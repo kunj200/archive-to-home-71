@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { calculatePurchaseTotals } from './purchaseTotals';
-import { planConsumptionEdit, planFinishedStockEdit, toStockUnits } from './productionEdit';
+import { originalProductionConsumption, planConsumptionEdit, planFinishedStockEdit, toStockUnits } from './productionEdit';
 
 describe('purchase bill edit totals', () => {
   it('applies item-wise % and ₹ discounts', () => {
@@ -67,5 +67,25 @@ describe('production batch edit stock', () => {
     expect(p.deltas.get('a')).toBe(-500);
     expect(p.deltas.get('b')).toBe(500);
     expect(p.shortages[0]?.shortBy).toBe(200);
+  });
+
+  it('reverses the full finished quantity on deletion when all boxes remain', () => {
+    const p = planFinishedStockEdit('box', 1000, 'box', 0, [{ id: 'box', name: 'Box', currentStock: 1000 }]);
+    expect(p.deltas.get('box')).toBe(-1000);
+    expect(p.shortages).toEqual([]);
+  });
+
+  it('blocks deletion with the exact 400 PCS unavailable after stock was consumed', () => {
+    const p = planFinishedStockEdit('box', 1000, 'box', 0, [{ id: 'box', name: 'Box', currentStock: 600 }]);
+    expect(p.shortages[0]).toMatchObject({ available: 600, required: 1000, shortBy: 400, unit: 'PCS' });
+  });
+
+  it('uses the stable batch ID instead of another batch with the same number and date', () => {
+    const batch = { id: 'batch-a', batchNumber: 'SHARED', date: '2026-11-14', productId: 'box', materialsConsumed: [] };
+    const ledger = [
+      { id: 'l-a', productionBatchId: 'batch-a', itemType: 'MATERIAL', itemId: 'bottom', type: 'OUT', quantity: 1000, date: '2026-11-14', referenceNo: 'SHARED', notes: 'Consumed in batch SHARED' },
+      { id: 'l-b', productionBatchId: 'batch-b', itemType: 'MATERIAL', itemId: 'bottom', type: 'OUT', quantity: 9999, date: '2026-11-14', referenceNo: 'SHARED', notes: 'Consumed in batch SHARED' },
+    ] as any;
+    expect(originalProductionConsumption(batch, ledger, materials).get('bottom')).toBe(1000);
   });
 });

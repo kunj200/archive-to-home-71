@@ -1,13 +1,14 @@
 // @vitest-environment jsdom
 import React from 'react';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ProductionManagementView } from './ProductionManagementView';
 
-const { useDataMock, recordProductionBatch, updateProductionBatch } = vi.hoisted(() => ({
+const { useDataMock, recordProductionBatch, updateProductionBatch, deleteProductionBatch } = vi.hoisted(() => ({
   useDataMock: vi.fn(),
   recordProductionBatch: vi.fn(),
   updateProductionBatch: vi.fn(),
+  deleteProductionBatch: vi.fn(),
 }));
 
 vi.mock('../../context/DataContext', () => ({ useData: useDataMock }));
@@ -20,20 +21,37 @@ const workers = [
 
 const product = {
   id: 'product-1', userId: 'owner-1', name: 'Classic Sweet Box', size: '1 KG', category: 'SWEET_BOX',
-  unit: 'PCS', salePrice: 12.5, currentStock: 0, minStockAlert: 0, estCost: 7.65, createdAt: '2026-01-01',
+  unit: 'PCS', salePrice: 12.5, currentStock: 1000, minStockAlert: 0, estCost: 7.65, createdAt: '2026-01-01',
 };
+
+const existingBatch = {
+  id: 'batch-1', userId: 'owner-1', batchNumber: 'BATCH-1', date: '2026-11-14', productId: product.id,
+  productName: 'Classic Sweet Box (1 KG)', quantityProduced: 10, karigarId: 'worker-2', karigarName: 'Zoya Khan',
+  labourRatePerUnit: 1, totalLabourCost: 10, totalMaterialCost: 0, unitCost: 1, createdAt: '2026-11-14', materialsConsumed: [],
+};
+
+const bomWithLabour = (labourCostPerUnit: number) => ({
+  id: 'bom-1', userId: 'owner-1', boxName: product.name, productId: product.id, batchBaseQty: 1000,
+  items: [], labourCostPerUnit, printingCostPerUnit: 0, estimatedCostPerUnit: labourCostPerUnit, createdAt: '2026-01-01',
+});
 
 function mockData(overrides: Record<string, unknown> = {}) {
   useDataMock.mockReturnValue({
     productionBatches: [], products: [product], boms: [], materials: [], inventoryItems: [], workers,
-    recordProductionBatch, updateProductionBatch, stockLedger: [], ...overrides,
+    recordProductionBatch, updateProductionBatch, deleteProductionBatch, stockLedger: [], ...overrides,
   });
+}
+
+async function openNewAndChooseWorker() {
+  fireEvent.click(screen.getByRole('button', { name: /Start Production/ }));
+  fireEvent.change(screen.getByLabelText(/Karigar \/ Supervisor/), { target: { value: 'worker-2' } });
 }
 
 describe('ProductionManagementView worker dropdown', () => {
   beforeEach(() => {
     recordProductionBatch.mockReset().mockResolvedValue('batch-new');
     updateProductionBatch.mockReset().mockResolvedValue(undefined);
+    deleteProductionBatch.mockReset().mockResolvedValue(undefined);
     mockData();
   });
 
@@ -55,21 +73,12 @@ describe('ProductionManagementView worker dropdown', () => {
     fireEvent.click(screen.getByRole('button', { name: /Confirm Production/ }));
 
     await waitFor(() => expect(recordProductionBatch).toHaveBeenCalledTimes(1));
-    expect(recordProductionBatch.mock.calls[0]?.[0]).toMatchObject({
-      karigarId: 'worker-2',
-      karigarName: 'Zoya Khan',
-    });
+    expect(recordProductionBatch.mock.calls[0]?.[0]).toMatchObject({ karigarId: 'worker-2', karigarName: 'Zoya Khan' });
     expect(updateProductionBatch).not.toHaveBeenCalled();
   });
 
   it('shows the previously saved worker when editing and saves a replacement selection on the same batch', async () => {
-    mockData({
-      productionBatches: [{
-        id: 'batch-1', userId: 'owner-1', batchNumber: 'BATCH-1', date: '2026-11-14', productId: product.id,
-        productName: 'Classic Sweet Box (1 KG)', quantityProduced: 10, karigarId: 'worker-2', karigarName: 'Zoya Khan',
-        totalLabourCost: 10, totalMaterialCost: 0, unitCost: 1, createdAt: '2026-11-14', materialsConsumed: [],
-      }],
-    });
+    mockData({ productionBatches: [existingBatch] });
     render(<ProductionManagementView />);
     fireEvent.click(screen.getByRole('button', { name: 'Edit batch BATCH-1' }));
 
@@ -94,5 +103,64 @@ describe('ProductionManagementView worker dropdown', () => {
     expect((screen.getByLabelText(/Karigar \/ Supervisor/) as HTMLSelectElement).disabled).toBe(true);
     expect((screen.getByRole('button', { name: 'Select Karigar / Supervisor' }) as HTMLButtonElement).disabled).toBe(true);
     expect(recordProductionBatch).not.toHaveBeenCalled();
+  });
+});
+
+describe('ProductionManagementView labour and deletion', () => {
+  beforeEach(() => {
+    recordProductionBatch.mockReset().mockResolvedValue('batch-new');
+    updateProductionBatch.mockReset().mockResolvedValue(undefined);
+    deleteProductionBatch.mockReset().mockResolvedValue(undefined);
+  });
+  afterEach(cleanup);
+
+  it.each([
+    [1, 1000],
+    [0.5, 500],
+    [0, 0],
+  ])('saves 1,000 boxes at ₹%s per box as ₹%s without adding the worker rate', async (rate, expected) => {
+    mockData({ boms: [bomWithLabour(rate)] });
+    render(<ProductionManagementView />);
+    await openNewAndChooseWorker();
+    fireEvent.click(screen.getByRole('button', { name: /Confirm Production/ }));
+    await waitFor(() => expect(recordProductionBatch).toHaveBeenCalledTimes(1));
+    expect(recordProductionBatch.mock.calls[0]?.[0]).toMatchObject({
+      quantityProduced: 1000,
+      labourRatePerUnit: rate,
+      totalLabourCost: expected,
+    });
+  });
+
+  it('keeps the saved historical labour rate when the current BOM rate has changed', async () => {
+    mockData({ productionBatches: [existingBatch], boms: [bomWithLabour(9)] });
+    render(<ProductionManagementView />);
+    fireEvent.click(screen.getByRole('button', { name: 'Edit batch BATCH-1' }));
+    fireEvent.click(screen.getByRole('button', { name: /Save Batch Changes/ }));
+    await waitFor(() => expect(updateProductionBatch).toHaveBeenCalledTimes(1));
+    expect(updateProductionBatch.mock.calls[0]?.[1]).toMatchObject({ labourRatePerUnit: 1, totalLabourCost: 10 });
+  });
+
+  it('requires explicit batch-specific confirmation before deleting', async () => {
+    mockData({ productionBatches: [existingBatch] });
+    render(<ProductionManagementView />);
+    fireEvent.click(screen.getByRole('button', { name: 'Delete batch BATCH-1' }));
+    const dialog = screen.getByRole('dialog', { name: 'Delete Production Batch?' });
+    expect(within(dialog).getByText('BATCH-1')).toBeTruthy();
+    expect(within(dialog).getByText('Classic Sweet Box (1 KG)')).toBeTruthy();
+    expect(within(dialog).getByText('10 PCS')).toBeTruthy();
+    expect(deleteProductionBatch).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Delete Batch & Reverse Stock' }));
+    await waitFor(() => expect(deleteProductionBatch).toHaveBeenCalledWith('batch-1'));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('shows the exact blocked-deletion quantity and keeps the batch visible', async () => {
+    deleteProductionBatch.mockRejectedValue(new Error('Cannot delete batch BATCH-1: 4 PCS of its 10 PCS output are unavailable. No records or stock were changed.'));
+    mockData({ productionBatches: [existingBatch] });
+    render(<ProductionManagementView />);
+    fireEvent.click(screen.getByRole('button', { name: 'Delete batch BATCH-1' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete Batch & Reverse Stock' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('4 PCS of its 10 PCS output are unavailable');
+    expect(screen.getByText('BATCH-1')).toBeTruthy();
   });
 });
