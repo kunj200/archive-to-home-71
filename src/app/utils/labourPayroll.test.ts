@@ -8,7 +8,7 @@ const worker = (id: string, name: string): Worker => ({
 
 const batch = (id: string, labour: number, boxes: number, workerId?: string, workerName?: string): ProductionBatch => ({
   id, userId: 'owner-1', batchNumber: id, date: '2026-11-14', productId: 'product-1', productName: 'Sweet Box',
-  quantityProduced: boxes, karigarId: workerId, karigarName: workerName, totalLabourCost: labour, totalMaterialCost: 0,
+  quantityProduced: boxes, ...(workerId ? { karigarId: workerId } : {}), ...(workerName ? { karigarName: workerName } : {}), totalLabourCost: labour, totalMaterialCost: 0,
   unitCost: 0, createdAt: '2026-11-14',
 });
 
