@@ -17,7 +17,7 @@ export function MaterialPicker({
   const selected = materials.find((m) => m.id === value);
   const selectedHidden = selected && !groups.some((g) => g.items.some((m) => m.id === value));
   return (
-    <div className="space-y-1.5">
+    <div className="min-w-0 max-w-full space-y-1.5">
       <div className="relative">
         <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
         <input
@@ -28,7 +28,7 @@ export function MaterialPicker({
           className="w-full pl-8 pr-2.5 py-1.5 rounded-lg border border-slate-300 text-xs bg-white"
         />
       </div>
-      <select value={value} onChange={(e) => onChange(e.target.value)} className={className}>
+      <select value={value} onChange={(e) => onChange(e.target.value)} className={`w-full min-w-0 max-w-full ${className || ''}`}>
         {selectedHidden && <option value={selected.id}>{label(selected)}</option>}
         {groups.filter((g) => g.items.length).map((g) => (
           <optgroup key={g.key} label={g.label.toUpperCase()}>
