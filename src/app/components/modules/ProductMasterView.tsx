@@ -869,7 +869,7 @@ export const ProductMasterView: React.FC = () => {
               </div>
 
               {/* Category, Unit & Size */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className={`grid grid-cols-1 ${editingItem.itemType === 'PRODUCT' ? 'sm:grid-cols-3' : 'sm:grid-cols-2'} gap-3`}>
                 <div>
                   <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
                     Category *
@@ -879,17 +879,32 @@ export const ProductMasterView: React.FC = () => {
                     onChange={(e) => setEditingItem({ ...editingItem, category: e.target.value })}
                     className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-semibold bg-white"
                   >
-                    <option value="BOTTOM">Bottom (पेंदा)</option>
-                    <option value="FOLDING">Inner Folding (फोल्डिंग)</option>
-                    <option value="PATTI">Patti (पट्टी)</option>
-                    <option value="SWEET_BOX">Finished Sweet Box (तैयार डिब्बा)</option>
-                    <option value="PAPER">Paper / Board (कागज़ / बोर्ड)</option>
-                    <option value="GLUE">Glue / Adhesive (गोंद)</option>
-                    <option value="FILM">Lamination Film (फिल्म)</option>
-                    <option value="FOIL">Stamping Foil (फॉइल)</option>
-                    <option value="RIBBON">Ribbon (फीता)</option>
-                    <option value="ACCESSORIES">Accessories (सामग्री)</option>
-                    <option value="OTHER">Other (अन्य)</option>
+                    {(editingItem.itemType === 'MATERIAL'
+                      ? [
+                          ['BOTTOM', 'Bottom (पेंदा)'],
+                          ['FOLDING', 'Inner Folding (फोल्डिंग)'],
+                          ['PATTI', 'Patti (पट्टी)'],
+                          ['BOARD', 'Board (बोर्ड)'],
+                          ['PAPER', 'Paper (कागज़)'],
+                          ['GLUE', 'Glue / Adhesive (गोंद)'],
+                          ['FILM', 'Lamination Film (फिल्म)'],
+                          ['FOIL', 'Stamping Foil (फॉइल)'],
+                          ['RIBBON', 'Ribbon (फीता)'],
+                          ['ACCESSORIES', 'Accessories (सामग्री)'],
+                          ['OTHER', 'Other (अन्य)'],
+                        ]
+                      : [
+                          ['SWEET_BOX', 'Sweet Box (तैयार डिब्बा)'],
+                          ['KAJU_KATLI', 'Kaju Katli Box'],
+                          ['MITHAI_MIX', 'Mithai Mix Box'],
+                          ['LADOO', 'Ladoo Box'],
+                          ['DRY_FRUIT', 'Dry Fruit Box'],
+                          ['WEDDING_GIFT', 'Wedding Gift Box'],
+                          ['FANCY_RIGID', 'Fancy Rigid Box'],
+                          ['WINDOW_BOX', 'Window Box'],
+                          ['OTHER', 'Other (अन्य)'],
+                        ]
+                    ).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
                   </select>
                 </div>
 
