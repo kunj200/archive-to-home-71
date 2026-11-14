@@ -1,0 +1,24 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "karni-sweetbox-phase3-local",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-14",
+  "compatibility_flags": ["nodejs_compat"],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "karni-sweetbox-db",
+      // Deliberately not a real database ID. Local mode uses an isolated local D1.
+      // Replace only during a later separately approved deployment phase.
+      "database_id": "00000000-0000-0000-0000-000000000000"
+    }
+  ],
+  "assets": {
+    "binding": "ASSETS",
+    "directory": "./public",
+    "not_found_handling": "single-page-application"
+  },
+  "vars": {
+    "APP_ORIGIN": "http://localhost:8787"
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "name": "karni-sweetbox-phase3-test",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-14",
+  "compatibility_flags": ["nodejs_compat"],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "karni-sweetbox-phase3-test",
+      "database_id": "00000000-0000-0000-0000-000000000000"
+    }
+  ],
+  "assets": {
+    "binding": "ASSETS",
+    "directory": "./public"
+  },
+  "vars": {
+    "APP_ORIGIN": "http://worker.test",
+    "AUTH_SECRET": "synthetic-local-test-secret-only-32-bytes",
+    "GOOGLE_CLIENT_ID": "synthetic-client-id",
+    "GOOGLE_CLIENT_SECRET": "synthetic-client-secret"
+  }
+}
