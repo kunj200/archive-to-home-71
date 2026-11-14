@@ -387,6 +387,7 @@ export const LabourWagesView: React.FC = () => {
           ) : (
             <div className="divide-y divide-slate-100 text-xs">
               {wages
+                .slice()
                 .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
                 .map((wg) => (
                   <div key={wg.id} className="py-3 flex items-center justify-between gap-3">
@@ -404,7 +405,7 @@ export const LabourWagesView: React.FC = () => {
                       <div>
                         <div className="font-bold text-slate-900 text-xs">{wg.workerName}</div>
                         <div className="text-[11px] text-slate-500">
-                          {formatDate(wg.date)} • {wg.type.replace('_', ' ')}
+                          {formatDate(wg.date)} • {wg.type.replace('_', ' ')} • {wg.paymentMode || 'CASH'}
                           {wg.remarks && ` • ${wg.remarks}`}
                         </div>
                       </div>
@@ -414,7 +415,7 @@ export const LabourWagesView: React.FC = () => {
                       <div className="font-extrabold text-slate-900 text-sm">
                         {formatINR(wg.amount)}
                       </div>
-                      <span className="inline-block mt-0.5 text-[10px] font-bold text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded-full">
+                      <span className={`inline-block mt-0.5 text-[10px] font-bold px-2 py-0.5 rounded-full ${wg.status === 'PAID' ? 'text-emerald-800 bg-emerald-50' : 'text-amber-800 bg-amber-50'}`}>
                         {wg.status}
                       </span>
                     </div>
@@ -545,11 +546,13 @@ export const LabourWagesView: React.FC = () => {
             onClick={() => !submitting && setShowWageModal(false)}
           />
 
-          <div className="relative bg-white rounded-3xl max-w-md w-full shadow-2xl p-6 border border-slate-100 z-10 animate-in zoom-in-95 duration-150">
+          <div className="relative bg-white rounded-3xl max-w-md w-full max-h-[90vh] overflow-y-auto shadow-2xl p-4 sm:p-6 border border-slate-100 z-10 animate-in zoom-in-95 duration-150">
             <h3 className="font-extrabold text-base text-slate-900 mb-1">
-              Record Wage Payout / मजदूरी भुगतान
+              {payLabourOnly ? 'Pay Labour / मजदूरी भुगतान' : 'Record Wage or Advance / मजदूरी या अग्रिम'}
             </h3>
-            <p className="text-xs text-slate-500 mb-4">दैनिक मजदूरी या अग्रिम राशि दर्ज करें</p>
+            <p className="text-xs text-slate-500 mb-4">
+              {payLabourOnly ? `Current pending payable: ${formatINR(selectedWorkerPayable)}` : 'दैनिक मजदूरी, अग्रिम या बोनस दर्ज करें'}
+            </p>
 
             <form onSubmit={handleCreateWageRecord} className="space-y-4">
               <div>
@@ -557,13 +560,15 @@ export const LabourWagesView: React.FC = () => {
                   Worker / कारीगर *
                 </label>
                 <select
+                  required
+                  disabled={payLabourOnly}
                   value={selectedWorkerForWage?.id || ''}
                   onChange={(e) => {
                     const w = workers.find((w) => w.id === e.target.value);
                     setSelectedWorkerForWage(w || null);
                     if (w) setWageAmount(w.rate);
                   }}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-bold focus:ring-2 focus:ring-emerald-500 focus:outline-none bg-white"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-bold focus:ring-2 focus:ring-emerald-500 focus:outline-none bg-white disabled:bg-slate-100 disabled:text-slate-600"
                 >
                   {workers.map((w) => (
                     <option key={w.id} value={w.id}>
