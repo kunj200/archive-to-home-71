@@ -656,7 +656,7 @@ export const SalesManagementView: React.FC = () => {
                   {items.map((item, idx) => (
                     <div
                       key={idx}
-                      className="p-3 bg-white rounded-xl border border-slate-200 flex flex-col sm:flex-row items-center gap-2.5"
+                      className="p-3 bg-white rounded-xl border border-slate-200 flex flex-col md:flex-row md:flex-wrap items-center gap-2.5"
                     >
                       <div className="flex-1 w-full">
                         <select
@@ -695,6 +695,21 @@ export const SalesManagementView: React.FC = () => {
                           value={item.rate}
                           onChange={(e) => handleItemChange(idx, 'rate', e.target.value)}
                           placeholder="Rate"
+                          className="w-full px-2 py-2 rounded-lg border border-slate-300 text-xs font-bold text-center"
+                        />
+                      </div>
+
+                      <div className="w-full md:w-28 flex items-center gap-1">
+                        <span className="text-xs text-slate-400">Disc ₹</span>
+                        <input
+                          type="number"
+                          step="any"
+                          min="0"
+                          max={item.total}
+                          value={item.itemDiscount || ''}
+                          onChange={(e) => handleItemChange(idx, 'itemDiscount', e.target.value)}
+                          placeholder="0"
+                          aria-label={`Item ${idx + 1} discount`}
                           className="w-full px-2 py-2 rounded-lg border border-slate-300 text-xs font-bold text-center"
                         />
                       </div>
@@ -825,6 +840,7 @@ export const SalesManagementView: React.FC = () => {
                     <option value={5}>5% (Packaging)</option>
                     <option value={12}>12% (Standard)</option>
                     <option value={18}>18%</option>
+                    {![0, 5, 12, 18].includes(taxPercent) && <option value={taxPercent}>{taxPercent}% (Existing)</option>}
                   </select>
                 </div>
               </div>
@@ -857,8 +873,8 @@ export const SalesManagementView: React.FC = () => {
                 </div>
               </div>
 
-              {/* Payment Amount & Mode */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {/* Payment Amount, Mode & Reference */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
                   <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
                     Amount Paid Now / अभी प्राप्त राशि (₹)
@@ -891,7 +907,24 @@ export const SalesManagementView: React.FC = () => {
                     <option value="CREDIT">Full Credit (उधारी)</option>
                   </select>
                 </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
+                    Payment Ref / Txn ID
+                  </label>
+                  <input
+                    type="text"
+                    value={paymentReference}
+                    onChange={(e) => setPaymentReference(e.target.value)}
+                    placeholder="UPI / Bank reference"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-semibold focus:ring-2 focus:ring-emerald-500 focus:outline-none"
+                  />
+                </div>
               </div>
+
+              {editingInvoice && (
+                <p className="text-[11px] text-slate-500 -mt-1">Changing Paid Amount adds a dated payment adjustment; existing receipt entries remain unchanged.</p>
+              )}
 
               <div>
                 <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
@@ -905,6 +938,12 @@ export const SalesManagementView: React.FC = () => {
                   className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-medium focus:ring-2 focus:ring-emerald-500 focus:outline-none"
                 />
               </div>
+
+              {formError && (
+                <div role="alert" className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700">
+                  {formError}
+                </div>
+              )}
 
               {/* Submit Buttons */}
               <div className="flex gap-3 pt-3">
