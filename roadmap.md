@@ -67,6 +67,6 @@
 
 # Payment-only sales invoice editing
 
-- [ ] Bypass all stock reads, validation and writes when product IDs and quantities are unchanged.
-- [ ] Update only invoice payment fields, retained payment history and customer balances; prevent duplicate adjustments.
-- [ ] Test a marked temporary ₹700 invoice from Paid to Full Credit, clean up only test records and verify genuine records are unchanged.
+- [x] Bypass all stock reads, validation and writes when product IDs and quantities are unchanged.
+- [x] Update only invoice payment fields, retained payment history and customer balances; prevent duplicate adjustments.
+- [x] Test a marked temporary ₹700 invoice from Paid to Full Credit, clean up only test records and verify genuine records are unchanged.
