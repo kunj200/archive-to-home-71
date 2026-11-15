@@ -137,7 +137,7 @@ describe('atomic production persistence', () => {
     const store = e.store as Map<string, any>;
     store.set('products/p1', { ...products[0], currentStock: 20 });
     store.set('production_batches/batch', old);
-    e.env.productionBatches = [old];
+    e.env.productionBatches = [old] as any;
     await saveProductionTransaction(e.env, { ...parent(revised), lines: revised }, old);
     expect(e.store.get('products/p1').currentStock).toBe(-30);
     const boxEntries = [...e.store.values()].filter(value => value.itemType === 'BOX' && value.itemId === 'p1');
