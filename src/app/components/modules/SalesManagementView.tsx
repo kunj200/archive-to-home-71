@@ -967,6 +967,36 @@ export const SalesManagementView: React.FC = () => {
         </div>
       )}
 
+      {showEditReasonModal && editingInvoice && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4">
+          <div className="fixed inset-0 bg-slate-900/70 backdrop-blur-xs" onClick={() => !submitting && setShowEditReasonModal(false)} />
+          <div className="relative z-10 w-full max-w-md rounded-3xl border border-slate-200 bg-white p-6 shadow-2xl">
+            <div className="flex items-center gap-2 text-amber-800">
+              <History className="h-5 w-5" />
+              <h3 className="text-lg font-extrabold">Reason for Editing / संशोधन का कारण</h3>
+            </div>
+            <p className="mt-2 text-xs text-slate-500">This reason, date/time and all changed fields will be permanently saved in Invoice Edit History.</p>
+            <form onSubmit={handleConfirmEdit} className="mt-4 space-y-4">
+              <textarea
+                required
+                autoFocus
+                rows={4}
+                value={editReason}
+                onChange={(e) => setEditReason(e.target.value)}
+                placeholder="Example: Customer name and dispatched quantity were incorrect"
+                className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-amber-500"
+              />
+              <div className="flex gap-3">
+                <button type="button" disabled={submitting} onClick={() => setShowEditReasonModal(false)} className="flex-1 rounded-xl border border-slate-300 py-3 text-xs font-bold text-slate-700">Back</button>
+                <button type="submit" disabled={submitting || !editReason.trim()} className="flex-1 rounded-xl bg-amber-700 py-3 text-xs font-bold text-white disabled:opacity-50">
+                  {submitting ? 'Saving...' : 'Confirm & Save Edit'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
       {/* Printable Invoice Modal */}
       {viewingInvoice && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
