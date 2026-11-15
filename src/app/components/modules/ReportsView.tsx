@@ -272,12 +272,13 @@ export const ReportsView: React.FC = () => {
                           {p.name}
                         </td>
                         <td className="p-2 text-slate-500 border border-slate-200">{p.size}</td>
-                        <td className="p-2 text-right font-bold border border-slate-200">
+                        <td className={`p-2 text-right font-bold border border-slate-200 ${p.currentStock < 0 ? 'text-rose-700' : ''}`}>
                           {formatIndianNumber(p.currentStock)} Pcs
+                          {p.currentStock < 0 && <span className="ml-1 inline-block rounded bg-rose-100 px-1 py-0.5 text-[9px] text-rose-800">Negative Stock</span>}
                         </td>
                         <td className="p-2 text-right border border-slate-200">₹{p.estCost}</td>
                         <td className="p-2 text-right border border-slate-200">₹{p.salePrice}</td>
-                        <td className="p-2 text-right font-extrabold text-emerald-800 border border-slate-200">
+                        <td className={`p-2 text-right font-extrabold border border-slate-200 ${cVal < 0 ? 'text-rose-700' : 'text-emerald-800'}`}>
                           {formatINR(cVal)}
                         </td>
                       </tr>

@@ -136,16 +136,7 @@ export function planSaleStockEdit(
       continue;
     }
 
-    if (shortBy > 0.000001) {
-      errors.push(
-        `Insufficient finished stock for ${product.name}: actual stock ${formatQuantity(currentStock)} PCS, ` +
-        `original sale ${formatQuantity(quantity.oldQty)} PCS, available after reversing the original sale ` +
-        `${formatQuantity(availableAfterReversal)} PCS, revised sale ${formatQuantity(quantity.newQty)} PCS. ` +
-        `The revision is ${formatQuantity(shortBy)} PCS short and would leave ${formatQuantity(finalStock)} PCS. No changes were saved.`,
-      );
-      continue;
-    }
-
+    // Finished stock may become negative; always apply the exact net correction.
     if (!moneyEqual(netStockDelta, 0)) {
       movements.push({
         productId,

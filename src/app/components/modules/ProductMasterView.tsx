@@ -715,12 +715,12 @@ export const ProductMasterView: React.FC = () => {
                       </td>
 
                       <td className="p-3 text-right">
-                        <div className="font-black text-slate-900">
+                        <div className={`font-black ${item.currentStock < 0 ? 'text-rose-700' : 'text-slate-900'}`}>
                           {formatIndianNumber(item.currentStock)} {item.unit}
                         </div>
                         {isLow && (
                           <span className="inline-flex items-center gap-0.5 text-[9px] font-bold text-rose-600 bg-rose-50 px-1 rounded">
-                            <AlertTriangle className="w-2.5 h-2.5" /> Low
+                            <AlertTriangle className="w-2.5 h-2.5" /> {item.currentStock < 0 ? 'Negative Stock' : 'Low'}
                           </span>
                         )}
                       </td>

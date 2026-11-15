@@ -18,7 +18,7 @@ export async function saveProductionTransaction(env: any, data: any, old?: Produ
   }
   const plan = planMultiProduction(old, lines, stockLedger, inventoryItems, products);
   if (!data.allowNegativeStock && plan.materialPlan.shortages.length) throw new Error('Insufficient Stock: ' + plan.materialPlan.shortages.map(s => `${s.name}: shortage ${s.shortBy} ${s.unit}`).join('; '));
-  if (plan.finishedShortages.length) throw new Error('Finished boxes already sold/consumed: ' + plan.finishedShortages.map(s => `${s.name}: ${s.shortBy} PCS unavailable`).join('; '));
+  // Finished-box shortages are informational only; exact output corrections may go below zero.
   const now = new Date().toISOString();
   const summary = summarizeProduction(lines);
   const parent = { ...data, id, userId, createdAt: old?.createdAt || now, updatedAt: now, lines: lines.map(l => ({ ...l, productionBatchId: id, karigarId: data.karigarId, karigarName: data.karigarName })), productId: lines[0]?.productId, productName: lines.map(l => l.productName).join(' + '), quantityProduced: summary.boxes, totalMaterialCost: summary.materialCost, totalLabourCost: summary.labourCost, labourRatePerUnit: lines.length === 1 ? lines[0]?.labourRatePerUnit : undefined, unitCost: summary.batchCost / summary.boxes, materialsConsumed: lines.flatMap(l => l.materialsConsumed || []), editHistory: old ? [...(old.editHistory || []), { editedAt: now, previous: { date: old.date, productId: old.productId, productName: old.productName, quantityProduced: old.quantityProduced, karigarId: old.karigarId, karigarName: old.karigarName, lines: productionLines(old) } }] : [] };

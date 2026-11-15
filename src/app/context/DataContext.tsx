@@ -2053,9 +2053,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (!allowNegativeStock && matPlan.shortages.length > 0) {
       throw new Error('स्टॉक की कमी (Insufficient Stock): ' + matPlan.shortages.map((s) => `"${s.name}" उपलब्ध ${s.available} ${s.unit}, आवश्यक ${s.required} ${s.unit}, कमी ${s.shortBy} ${s.unit}`).join('; '));
     }
-    if (boxPlan.shortages.length > 0) {
-      throw new Error('तैयार डिब्बा स्टॉक की कमी (Finished boxes already sold/dispatched): ' + boxPlan.shortages.map((s) => `"${s.name}" उपलब्ध ${s.available} PCS, घटाना ${s.required} PCS, कमी ${s.shortBy} PCS`).join('; '));
-    }
+    // Finished output may already be sold. Reverse/apply exact quantities even below zero.
 
     productionEditsInFlight.current.add(id);
     const now = new Date().toISOString();
@@ -2125,22 +2123,12 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const old = productionBatches.find((batch) => batch.id === id);
     if (!old) throw new Error('Production batch not found');
     const outputLines = productionLines(old);
-    const finishedProduct = products.find((product) => product.id === old.productId);
-    if (!finishedProduct) throw new Error(`Finished product not found for batch ${old.batchNumber}`);
-
-    // Aggregate finished stock is the reliable guard because historical sales are not batch-linked.
-    const boxPlan = { shortages: outputLines.flatMap(line => {
-      if (!products.some(p => p.id === line.productId)) throw new Error(`Finished product not found: ${line.productName}`);
-      return planFinishedStockEdit(line.productId, line.quantityProduced, line.productId, 0, products as any).shortages;
-    }) };
-    if (boxPlan.shortages.length > 0) {
-      const shortage = boxPlan.shortages[0];
-      throw new Error(
-        `Cannot delete batch ${old.batchNumber}: ${shortage.shortBy} PCS of its ${old.quantityProduced} PCS output are unavailable ` +
-        `(already sold, consumed, or adjusted). Current finished stock is ${shortage.available} PCS. ` +
-        `Restore at least ${shortage.shortBy} PCS before deleting; no records or stock were changed.`
-      );
+    for (const line of outputLines) {
+      if (!products.some((product) => product.id === line.productId)) {
+        throw new Error(`Finished product not found: ${line.productName}`);
+      }
     }
+    // Sold output is not a deletion blocker: exact reversal may leave negative finished stock.
 
     const oldMatLedger = findProductionMaterialLedger(stockLedger, old);
     const oldConsumed = originalProductionConsumption(old, stockLedger, inventoryItems as any);
@@ -2279,7 +2267,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       for (const item of data.items) {
         const prod = products.find((p) => p.id === item.productId);
         const currentStock = prod ? prod.currentStock : 0;
-        const newStock = Math.max(0, currentStock - item.quantity);
+        const newStock = currentStock - item.quantity;
 
         batch.update(doc(db, 'products', item.productId), {
           currentStock: increment(-item.quantity),

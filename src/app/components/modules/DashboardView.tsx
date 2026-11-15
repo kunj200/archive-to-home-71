@@ -472,6 +472,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   <div className="text-xs font-bold text-slate-900">{p.name} ({p.size})</div>
                   <div className="text-[11px] text-slate-500">
                     Current: <strong className="text-red-600">{p.currentStock} Pcs</strong> (Min: {p.minStockAlert})
+                    {p.currentStock < 0 && <span className="ml-2 inline-block rounded bg-rose-100 px-1.5 py-0.5 font-bold text-rose-800">Negative Stock</span>}
                   </div>
                 </div>
                 <span className="text-xs font-bold text-rose-800 bg-rose-100 px-2.5 py-1 rounded-xl">
