@@ -36,11 +36,9 @@ export const ProductionManagementView: React.FC = () => {
   const [deleteError, setDeleteError] = useState('');
 
   // Form State
-  const [productId, setProductId] = useState('');
-  const [quantityProduced, setQuantityProduced] = useState<number | ''>(1000);
   const [date, setDate] = useState(getTodayDate());
   const [batchNumber, setBatchNumber] = useState(
-    `BATCH-${new Date().getFullYear()}-${Math.floor(100 + Math.random() * 900)}`
+    `BATCH-${new Date().getFullYear()}-${crypto.randomUUID().slice(0, 8)}`
   );
   const [karigarId, setKarigarId] = useState('');
   const [karigarName, setKarigarName] = useState('');
@@ -59,16 +57,15 @@ export const ProductionManagementView: React.FC = () => {
     const bom = boms.find(b => b.productId === id || b.id === product.bomId);
     return buildProductionLine(product, bom, quantity, inventoryItems, saved);
   };
-  const updateLine = (index: number, product: string, quantity: number) => setLines(current => current.map((line, i) => i === index ? makeLine(product, quantity, editingBatch ? productionLines(editingBatch).find(l => l.productId === product) : undefined) : line));
+  const updateLine = (index: number, product: string, quantity: number) => setLines(current => current.map((line, i) => i === index ? { ...makeLine(product, quantity, editingBatch ? productionLines(editingBatch).find(l => l.productId === product) : undefined), id: line.id } : line));
   const adjustLine = (index: number, component: number, quantity: number) => setLines(current => current.map((line, i) => {
     if (i !== index) return line;
     const items = (line.materialsConsumed || []).map((m, j) => j === component ? { ...m, quantity: Math.max(0, quantity) } : m);
-    const calculated = makeLine(line.productId, line.quantityProduced, line);
-    const materialCost = items.reduce((sum, m, j) => {
-      const original = calculated.materialsConsumed?.[j];
+    const materialCost = items.reduce((sum, m) => {
       const material = inventoryItems.find(x => x.id === m.materialId);
       const patti = material?.isPatti || material?.category === 'PATTI' || m.role === 'PATTI';
-      const bom = boms.find(b => b.productId === line.productId);
+      const product = products.find(p => p.id === line.productId);
+      const bom = boms.find(b => b.productId === line.productId || b.id === product?.bomId);
       const recipe = bom?.items.find(x => x.materialId === m.materialId);
       const rate = patti ? material?.ratePerPiece ?? ((material?.avgRate ?? material?.ratePerKg ?? 0) / (material?.piecesPerKg || 1)) : recipe?.unitCost || material?.avgRate || 0;
       return sum + m.quantity * rate;
@@ -99,10 +96,8 @@ export const ProductionManagementView: React.FC = () => {
 
   const handleOpenAdd = () => {
     const defaultProdId = products[0]?.id || '';
-    setProductId(defaultProdId);
-    setQuantityProduced(1000);
     setDate(getTodayDate());
-    setBatchNumber(`BATCH-${new Date().getFullYear()}-${Math.floor(100 + Math.random() * 900)}`);
+    setBatchNumber(`BATCH-${new Date().getFullYear()}-${crypto.randomUUID().slice(0, 8)}`);
     setKarigarId('');
     setKarigarName('');
     setNotes('');
@@ -118,8 +113,6 @@ export const ProductionManagementView: React.FC = () => {
     const restore = originalProductionConsumption(b, stockLedger, inventoryItems);
     setEditingBatch(b);
     setRestoredStock(restore);
-    setProductId(b.productId);
-    setQuantityProduced(b.quantityProduced);
     setDate(b.date);
     setBatchNumber(b.batchNumber);
     setKarigarId(getSavedProductionWorkerId(b, workers));
