@@ -155,3 +155,52 @@ describe('sales invoice edit stock validation', () => {
     expect(() => edit(draft, products, duplicatedLedger)).toThrow('invoice contains 10 PCS, but its linked ledger movements total 15 PCS outward');
   });
 });
+
+describe('payment-only sales invoice editing', () => {
+  const paid700: Sale = {
+    ...original,
+    id: 'sale-700',
+    invoiceNo: 'KP-700',
+    items: [{ ...originalItem, quantity: 7, rate: 100, total: 700 }],
+    subtotal: 700,
+    totalAmount: 700,
+    finalPayable: 700,
+    amountPaid: 700,
+    balanceDue: 0,
+    paymentStatus: 'PAID',
+    payments: [{ id: 'receipt-700', date: '2026-11-01', amount: 700, paymentMode: 'CASH', referenceNo: 'RCPT-700', createdAt: '2026-11-01T00:00:00.000Z' }],
+  };
+
+  it('changes a ₹700 paid invoice to full credit without any stock plan or duplicate receipt', () => {
+    const draft: Sale = { ...paid700, amountPaid: 0, balanceDue: 700, paymentMode: 'CREDIT', paymentStatus: 'UNPAID' };
+    expect(hasSaleStockChanges(paid700, draft)).toBe(false);
+    const plan = planSaleEdit(paid700, draft, [], [], customers, 'Changed to full credit', '2026-11-15T14:00:00.000Z');
+
+    expect(plan.stockMovements).toEqual([]);
+    expect(plan.stockBreakdown).toEqual([]);
+    expect(plan.sale).toMatchObject({ amountPaid: 0, balanceDue: 700, paymentMode: 'CREDIT', paymentStatus: 'UNPAID' });
+    expect(plan.sale.payments).toHaveLength(2);
+    expect(plan.sale.payments?.[0]).toEqual(paid700.payments?.[0]);
+    expect(plan.sale.payments?.[1]).toMatchObject({ amount: -700, paymentMode: 'OTHER', notes: 'Invoice edit payment adjustment: Changed to full credit' });
+    expect(plan.sale.payments?.reduce((sum, payment) => sum + payment.amount, 0)).toBe(0);
+    expect(new Set(plan.sale.payments?.map((payment) => payment.id)).size).toBe(2);
+    expect(plan.customerAdjustments).toEqual([
+      { customerId: 'customer-a', totalBilled: 0, totalPaid: -700, balanceDue: 700, totalDiscountsAllowed: 0 },
+    ]);
+  });
+
+  it('changes only payment mode without adding another payment or requiring stock records', () => {
+    const plan = planSaleEdit(paid700, { ...paid700, paymentMode: 'BANK_TRANSFER' }, [], [], customers, 'Correct payment mode', '2026-11-15T14:01:00.000Z');
+    expect(plan.stockMovements).toEqual([]);
+    expect(plan.sale.payments).toEqual(paid700.payments);
+    expect(plan.sale.amountPaid).toBe(700);
+    expect(plan.sale.balanceDue).toBe(0);
+    expect(plan.customerAdjustments).toEqual([]);
+  });
+
+  it('ignores rate, discount and date changes for stock but still detects a real product or quantity change', () => {
+    expect(hasSaleStockChanges(paid700, { ...paid700, date: '2026-11-02', items: [{ ...paid700.items[0]!, rate: 90, total: 630 }] })).toBe(false);
+    expect(hasSaleStockChanges(paid700, { ...paid700, items: [{ ...paid700.items[0]!, quantity: 8, total: 800 }] })).toBe(true);
+    expect(hasSaleStockChanges(paid700, { ...paid700, items: [{ ...paid700.items[0]!, productId: 'box-b' }] })).toBe(true);
+  });
+});
