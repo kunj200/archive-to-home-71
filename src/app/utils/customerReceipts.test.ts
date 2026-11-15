@@ -27,7 +27,7 @@ describe('customer receipt invoice linking', () => {
   it('applies a general receipt oldest-first and updates the exact outstanding amount', () => {
     const plan = planCustomerReceipt([
       sale('KP-03', '2026-10-24', 7400, 4000),
-      sale('KP-02', '2026-10-19', 500, 0),
+      sale('KP-02', '2026-10-19', 500, 500),
     ], 'customer-1', 3400, 0);
 
     expect(plan.allocations).toHaveLength(1);
