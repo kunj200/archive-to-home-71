@@ -2379,86 +2379,129 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
   ) => {
     if (!user) throw new Error('User not authenticated');
     const cust = customers.find((c) => c.id === customerId);
-    if (!cust) return;
+    if (!cust) throw new Error('Customer unavailable. Refresh before recording the receipt.');
 
     const isObj = typeof optionsOrNotes === 'object' && optionsOrNotes !== null;
     const notesStr = isObj ? (optionsOrNotes.notes || '') : (optionsOrNotes || '');
     const saleId = isObj ? optionsOrNotes.saleId : undefined;
-    const settlementDiscount = isObj ? (Number(optionsOrNotes.settlementDiscount) || 0) : 0;
+    const settlementDiscount = isObj ? Math.max(0, Number(optionsOrNotes.settlementDiscount) || 0) : 0;
     const settlementReason = isObj ? (optionsOrNotes.settlementReason || 'Settlement discount / खाता छूट') : 'Settlement discount';
-    const referenceNo = isObj ? optionsOrNotes.referenceNo : undefined;
+    const referenceNo = isObj ? optionsOrNotes.referenceNo?.trim() : undefined;
     const payDate = isObj && optionsOrNotes.date ? optionsOrNotes.date : getTodayDate();
-    const payAmount = Number(amount) || 0;
-
+    const payAmount = Math.max(0, Number(amount) || 0);
     const totalDeduction = payAmount + settlementDiscount;
-    if (totalDeduction <= 0) return;
+    if (totalDeduction <= 0) throw new Error('Enter a receipt amount greater than zero.');
 
+    const requestKey = [customerId, saleId || 'ALL', payAmount, settlementDiscount, paymentMode, referenceNo || '', payDate].join('|');
+    if (customerReceiptsInFlight.current.has(requestKey)) {
+      throw new Error('This receipt is already being saved. Please wait.');
+    }
+
+    if (referenceNo) {
+      const normalizedReference = referenceNo.toLowerCase();
+      const duplicateInInvoice = sales.some((sale) =>
+        sale.customerId === customerId && (sale.payments || []).some(
+          (payment) => payment.referenceNo?.trim().toLowerCase() === normalizedReference
+        )
+      );
+      const duplicateInReceipts = customerPayments.some((payment) =>
+        payment.customerId === customerId && payment.referenceNo?.trim().toLowerCase() === normalizedReference
+      );
+      if (duplicateInInvoice || duplicateInReceipts) {
+        throw new Error('This transaction reference is already recorded for the customer.');
+      }
+    }
+
+    customerReceiptsInFlight.current.add(requestKey);
     try {
       const batch = writeBatch(db);
       const now = new Date().toISOString();
+      const paymentId = createId();
+      const plan = planCustomerReceipt(sales, customerId, payAmount, settlementDiscount, saleId);
 
-      // 1. Update sale invoice if specified
-      if (saleId) {
-        const sale = sales.find((s) => s.id === saleId);
-        if (sale) {
-          const currentPayments: PaymentEntry[] = sale.payments ? [...sale.payments] : [];
-          if (payAmount > 0) {
-            currentPayments.push({
-              id: createId(),
-              date: payDate,
-              amount: payAmount,
-              paymentMode: (paymentMode as any) || 'UPI',
-              referenceNo,
-              notes: notesStr || `Receipt from ${cust.name}`,
-              createdAt: now,
-            });
-          }
+      // A durable receipt ID and exact preconditions make the whole write atomic and
+      // prevent stale sessions from applying the same receipt twice.
+      batch.check(doc(db, 'customer_payments', paymentId), { absent: true });
+      batch.set(doc(db, 'customer_payments', paymentId), {
+        id: paymentId,
+        userId: user.uid,
+        customerId,
+        customerName: cust.name,
+        saleId,
+        invoiceNo: saleId ? sales.find((sale) => sale.id === saleId)?.invoiceNo : undefined,
+        amount: payAmount,
+        settlementDiscount,
+        date: payDate,
+        paymentMode: (paymentMode as PaymentMethod) || 'UPI',
+        referenceNo,
+        notes: notesStr,
+        createdAt: now,
+      } as CustomerPayment);
 
-          const currentDiscounts: DiscountEntry[] = sale.settlementDiscounts ? [...sale.settlementDiscounts] : [];
-          if (settlementDiscount > 0) {
-            currentDiscounts.push({
-              id: createId(),
-              date: payDate,
-              amount: settlementDiscount,
-              discountType: 'FIXED',
-              reason: settlementReason,
-              stage: 'SETTLEMENT',
-              createdAt: now,
-            });
-          }
-
-          const invoicePayable = sale.finalPayable || sale.totalAmount;
-          const newAmountPaid = (sale.amountPaid || 0) + payAmount;
-          const newSettlementDiscounts = (sale.settlementDiscountTotal || 0) + settlementDiscount;
-          const newInvoiceBalance = Math.max(0, invoicePayable - newAmountPaid - newSettlementDiscounts);
-
-          batch.update(doc(db, 'sales', saleId), {
-            amountPaid: newAmountPaid,
-            settlementDiscountTotal: newSettlementDiscounts,
-            balanceDue: newInvoiceBalance,
-            paymentStatus: newInvoiceBalance <= 0 ? 'PAID' : 'PARTIAL',
-            payments: currentPayments,
-            settlementDiscounts: currentDiscounts,
-            updatedAt: now,
+      // General account receipts are allocated oldest-first; selected receipts remain
+      // on their invoice. Overpayment stays as advance rather than inflating Paid.
+      for (const allocation of plan.allocations) {
+        const sale = allocation.sale;
+        const currentPayments: PaymentEntry[] = [...(sale.payments || [])];
+        if (allocation.paidAmount > 0) {
+          currentPayments.push({
+            id: `${paymentId}_${sale.id}`,
+            date: payDate,
+            amount: allocation.paidAmount,
+            paymentMode: (paymentMode as PaymentMethod) || 'UPI',
+            referenceNo,
+            notes: notesStr || `Receipt from ${cust.name}`,
+            createdAt: now,
           });
         }
-      }
 
-      // 2. Update Customer document
-      const currentDue = cust.balanceDue || 0;
-      let newBalanceDue = currentDue;
-      let newAdvance = cust.advanceBalance || 0;
-
-      if (totalDeduction >= currentDue) {
-        newBalanceDue = 0;
-        const surplus = totalDeduction - currentDue;
-        if (surplus > 0) {
-          newAdvance += surplus;
+        const currentDiscounts: DiscountEntry[] = [...(sale.settlementDiscounts || [])];
+        if (allocation.settlementDiscount > 0) {
+          currentDiscounts.push({
+            id: `${paymentId}_discount_${sale.id}`,
+            date: payDate,
+            amount: allocation.settlementDiscount,
+            discountType: 'FIXED',
+            reason: settlementReason,
+            stage: 'SETTLEMENT',
+            createdAt: now,
+          });
         }
-      } else {
-        newBalanceDue = currentDue - totalDeduction;
+
+        const invoicePayable = sale.finalPayable ?? sale.totalAmount;
+        const newAmountPaid = (sale.amountPaid || 0) + allocation.paidAmount;
+        const newSettlementDiscounts = (sale.settlementDiscountTotal || 0) + allocation.settlementDiscount;
+        const newInvoiceBalance = Math.max(0, invoicePayable - newAmountPaid - newSettlementDiscounts);
+
+        batch.check(doc(db, 'sales', sale.id), { equals: {
+          amountPaid: sale.amountPaid ?? null,
+          balanceDue: sale.balanceDue ?? null,
+          settlementDiscountTotal: sale.settlementDiscountTotal ?? null,
+          payments: sale.payments ?? null,
+          settlementDiscounts: sale.settlementDiscounts ?? null,
+        } });
+        batch.update(doc(db, 'sales', sale.id), {
+          amountPaid: newAmountPaid,
+          settlementDiscountTotal: newSettlementDiscounts,
+          balanceDue: newInvoiceBalance,
+          paymentStatus: newInvoiceBalance <= 0 ? 'PAID' : (newAmountPaid > 0 ? 'PARTIAL' : 'UNPAID'),
+          payments: currentPayments,
+          settlementDiscounts: currentDiscounts,
+          updatedAt: now,
+        });
       }
 
+      const currentDue = cust.balanceDue || 0;
+      const surplus = Math.max(0, totalDeduction - currentDue);
+      const newBalanceDue = Math.max(0, currentDue - totalDeduction);
+      const newAdvance = (cust.advanceBalance || 0) + surplus;
+
+      batch.check(doc(db, 'customers', customerId), { equals: {
+        totalPaid: cust.totalPaid ?? null,
+        totalDiscountsAllowed: cust.totalDiscountsAllowed ?? null,
+        balanceDue: cust.balanceDue ?? null,
+        advanceBalance: cust.advanceBalance ?? null,
+      } });
       batch.update(doc(db, 'customers', customerId), {
         totalPaid: (cust.totalPaid || 0) + payAmount,
         totalDiscountsAllowed: (cust.totalDiscountsAllowed || 0) + settlementDiscount,
@@ -2471,6 +2514,8 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     } catch (err) {
       handleFirestoreError(err, OperationType.UPDATE, `customers/${customerId}`);
       throw err;
+    } finally {
+      customerReceiptsInFlight.current.delete(requestKey);
     }
   };
 
