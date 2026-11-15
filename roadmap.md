@@ -33,3 +33,9 @@
 - [x] Use each product/BOM labour cost per box—including zero—as the only production labour rate, stored on the batch.
 - [x] Preserve historical labour when product rates change and recalculate worker payable after batch edits/deletes.
 - [x] Add calculation/UI tests and verify create, edit, safe delete, blocked delete, labour rates, and mobile/desktop layouts using only temporary records.
+
+# Multi-product production batches
+
+- [ ] Add independent product rows, recipe deductions, shared worker details and combined totals.
+- [ ] Save linked lines and stock ledgers atomically; support legacy batches, editing and safe deletion.
+- [ ] Test calculations, rollback, payroll, legacy compatibility and mobile layouts without altering genuine records.
