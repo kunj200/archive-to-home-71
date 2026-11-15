@@ -57,3 +57,10 @@
 - [x] Recalculate stock and old/new customer balances atomically from invoice edit deltas.
 - [x] Add a complete pre-filled WhatsApp ledger beside Print Ledger using the saved customer mobile number.
 - [x] Run focused calculation and browser checks with uniquely marked temporary records, then remove only those records.
+
+# Sales invoice edit stock validation
+
+- [ ] Re-read the invoice, finished stock, and linked ledger before validating an edit; reject ledger mismatches without writes.
+- [ ] Reverse the original quantity once, apply only the revised net difference, and block only corrections that create or worsen a shortage.
+- [ ] Show current stock, original and revised quantities, stock after reversal, final stock, and net correction in the edit form.
+- [ ] Run focused calculations and an isolated browser workflow without changing genuine records.
