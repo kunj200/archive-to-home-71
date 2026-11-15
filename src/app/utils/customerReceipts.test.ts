@@ -31,8 +31,8 @@ describe('customer receipt invoice linking', () => {
     ], 'customer-1', 3400, 0);
 
     expect(plan.allocations).toHaveLength(1);
-    expect(plan.allocations[0].sale.id).toBe('KP-03');
-    expect(plan.allocations[0].paidAmount).toBe(3400);
+    expect(plan.allocations[0]!.sale.id).toBe('KP-03');
+    expect(plan.allocations[0]!.paidAmount).toBe(3400);
     expect(plan.surplusPayment).toBe(0);
   });
 
@@ -56,7 +56,7 @@ describe('customer receipt invoice linking', () => {
     ], 'customer-1', 3400, 0, 'KP-03');
 
     expect(plan.allocations.map((allocation) => allocation.sale.id)).toEqual(['KP-03']);
-    expect(invoiceOutstanding({ ...plan.allocations[0].sale, amountPaid: 7400 })).toBe(0);
+    expect(invoiceOutstanding({ ...plan.allocations[0]!.sale, amountPaid: 7400 })).toBe(0);
   });
 
   it('rejects an invoice linked to a different customer', () => {
