@@ -36,6 +36,6 @@
 
 # Multi-product production batches
 
-- [ ] Add independent product rows, recipe deductions, shared worker details and combined totals.
-- [ ] Save linked lines and stock ledgers atomically; support legacy batches, editing and safe deletion.
-- [ ] Test calculations, rollback, payroll, legacy compatibility and mobile layouts without altering genuine records.
+- [x] Add independent product rows, recipe deductions, shared worker details and combined totals.
+- [x] Save linked lines and stock ledgers atomically; support legacy batches, editing and safe deletion.
+- [x] Test calculations, rollback, payroll, legacy compatibility and mobile layouts without altering genuine records.
