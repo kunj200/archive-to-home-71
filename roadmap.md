@@ -60,7 +60,7 @@
 
 # Sales invoice edit stock validation
 
-- [ ] Re-read the invoice, finished stock, and linked ledger before validating an edit; reject ledger mismatches without writes.
-- [ ] Reverse the original quantity once, apply only the revised net difference, and block only corrections that create or worsen a shortage.
-- [ ] Show current stock, original and revised quantities, stock after reversal, final stock, and net correction in the edit form.
-- [ ] Run focused calculations and an isolated browser workflow without changing genuine records.
+- [x] Re-read the invoice, finished stock, and linked ledger before validating an edit; reject ledger mismatches without writes.
+- [x] Reverse the original quantity once, apply only the revised net difference, and block only corrections that create or worsen a shortage.
+- [x] Show current stock, original and revised quantities, stock after reversal, final stock, and net correction in the edit form.
+- [x] Run focused calculations and an isolated browser workflow without changing genuine records.
