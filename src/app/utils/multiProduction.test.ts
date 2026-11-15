@@ -55,12 +55,14 @@ describe('multi-product calculations', () => {
     expect(p.finishedDeltas.get('p1')).toBe(-50);
     expect(p.finishedShortages).toEqual([]);
   });
-  it('blocks a sold product reduction with the exact missing quantity', () => {
+  it('reports but does not remove a sold product reduction that becomes negative', () => {
     const revised = lines();
     const first = revised[0];
     if (!first) throw new Error('Missing fixture');
     revised[0] = {...first,quantityProduced:50};
     const p = planMultiProduction(parent(),revised,[],materials,products.map(p => p.id === 'p1' ? {...p,currentStock:20} : p));
+    expect(p.finishedDeltas.get('p1')).toBe(-50);
+    expect(20 + (p.finishedDeltas.get('p1') || 0)).toBe(-30);
     expect(p.finishedShortages).toEqual([{id:'p1',name:'Box 1',shortBy:30}]);
   });
   it('keeps legacy single-product snapshots and saved historical labour intact', () => {
@@ -125,6 +127,21 @@ describe('atomic production persistence', () => {
     const e = environment(original);
     await expect(saveProductionTransaction(e.env,{...parent(),lines:lines()})).rejects.toThrow('Stale stock');
     expect(e.store).toEqual(original);
+  });
+  it('atomically saves an edited output reduction into negative finished stock with an accurate ledger', async () => {
+    const old = parent();
+    const revised = lines();
+    revised[0] = { ...revised[0]!, quantityProduced: 50 };
+    const e = environment(initial());
+    e.env.products = products.map(p => p.id === 'p1' ? { ...p, currentStock: 20 } : p);
+    e.store.set('products/p1', { ...products[0], currentStock: 20 });
+    e.env.productionBatches = [old];
+    await saveProductionTransaction(e.env, { ...parent(revised), lines: revised }, old);
+    expect(e.store.get('products/p1').currentStock).toBe(-30);
+    const boxEntries = [...e.store.values()].filter(value => value.itemType === 'BOX' && value.itemId === 'p1');
+    expect(boxEntries).toHaveLength(1);
+    expect(boxEntries[0]).toMatchObject({ type: 'IN', quantity: 50, balanceAfter: -30, productionBatchId: 'batch' });
+    expect(e.store.get('production_batches/batch').quantityProduced).toBe(250);
   });
   it('rejects an existing batch number before attempting a commit', async () => {
     const e = environment(initial()); e.env.productionBatches = [parent()] as any;
