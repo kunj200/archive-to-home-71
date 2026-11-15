@@ -339,6 +339,13 @@ export interface CustomerPayment {
   createdAt: string;
 }
 
+export interface SaleEditHistoryEntry {
+  id: string;
+  editedAt: string;
+  reason: string;
+  changes: Array<{ field: string; previous: unknown; current: unknown }>;
+}
+
 export interface Sale {
   id: string;
   userId: string;
@@ -363,6 +370,7 @@ export interface Sale {
   finalPayable?: number; // Gross - TotalDiscount + AdditionalCharges
   
   discount: number; // Kept for backward compatibility
+  taxPercent?: number;
   taxAmount: number;
   totalAmount: number; // Final invoice total
   amountPaid: number;
@@ -375,7 +383,9 @@ export interface Sale {
   notes?: string;
   payments?: PaymentEntry[]; // Multi-payment transaction logs
   settlementDiscounts?: DiscountEntry[]; // Settlement discounts logs
+  editHistory?: SaleEditHistoryEntry[];
   createdAt: string;
+  updatedAt?: string;
 }
 
 export interface Customer {
@@ -448,6 +458,7 @@ export interface StockLedger {
   balanceAfter: number;
   referenceNo?: string;
   productionBatchId?: string; // stable source batch for production and reversal movements
+  saleId?: string; // stable source invoice for sales and edit corrections
   notes?: string;
   createdAt: string;
 }

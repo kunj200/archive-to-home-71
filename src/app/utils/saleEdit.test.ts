@@ -29,10 +29,10 @@ describe('sales invoice edit planning', () => {
 
   it('reverses original quantities before applying edited products and blocks shortages', () => {
     const draft = { ...original, items: [{ productId: 'box-b', productName: 'Box B', quantity: 12, rate: 10, total: 120 }], totalAmount: 120, finalPayable: 120, subtotal: 120, balanceDue: 80 };
-    const plan = planSaleEdit(original, draft, products, customers, 'Wrong box', '2026-11-15T10:00:00.000Z');
+    const plan = planSaleEdit(original, draft, products.map(p => p.id === 'box-b' ? { ...p, currentStock: 20 } : p), customers, 'Wrong box', '2026-11-15T10:00:00.000Z');
     expect(plan.stockMovements).toEqual([
       { productId: 'box-a', productName: 'Box A', stockDelta: 10, quantity: 10, type: 'IN', balanceAfter: 30 },
-      { productId: 'box-b', productName: 'Box B', stockDelta: -12, quantity: 12, type: 'OUT', balanceAfter: -9 },
+      { productId: 'box-b', productName: 'Box B', stockDelta: -12, quantity: 12, type: 'OUT', balanceAfter: 8 },
     ]);
     expect(() => planSaleEdit(original, draft, products.map(p => p.id === 'box-b' ? { ...p, currentStock: 2 } : p), customers, 'Wrong box', '2026-11-15T10:00:00.000Z')).toThrow('10 PCS short');
   });
