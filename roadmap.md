@@ -39,3 +39,8 @@
 - [x] Add independent product rows, recipe deductions, shared worker details and combined totals.
 - [x] Save linked lines and stock ledgers atomically; support legacy batches, editing and safe deletion.
 - [x] Test calculations, rollback, payroll, legacy compatibility and mobile layouts without altering genuine records.
+
+# Sales Invoice requested changes
+
+- [x] Continue KP invoice numbering from KP-02, place Add Box Item below all rows, and default GST to zero with manual selection preserved.
+- [x] Verify tests and the invoice form without saving or changing existing records.
