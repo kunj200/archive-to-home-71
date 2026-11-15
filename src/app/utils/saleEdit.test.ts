@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Sale, StockLedger } from '../types';
-import { planSaleEdit, planSaleStockEdit } from './saleEdit';
+import { hasSaleStockChanges, planSaleEdit, planSaleStockEdit } from './saleEdit';
 
 const original: Sale = {
   id: 'sale-1', userId: 'user-1', invoiceNo: 'KP-02', date: '2026-11-01',
@@ -101,11 +101,11 @@ describe('sales invoice edit stock validation', () => {
     ]);
   });
 
-  it('allows an unchanged quantity edit without deducting again when historical stock is negative', () => {
-    const negativeProducts = [{ id: 'box-a', name: 'Box A', currentStock: -20 }];
-    const plan = edit({ ...original, notes: 'Customer detail correction' }, negativeProducts);
+  it('does not inspect stock or its ledger for an unchanged-quantity detail edit', () => {
+    expect(hasSaleStockChanges(original, { ...original, notes: 'Customer detail correction' })).toBe(false);
+    const plan = edit({ ...original, notes: 'Customer detail correction' }, [], []);
     expect(plan.stockMovements).toEqual([]);
-    expect(plan.stockBreakdown[0]).toMatchObject({ availableAfterReversal: -10, finalStock: -20, shortBy: 0 });
+    expect(plan.stockBreakdown).toEqual([]);
   });
 
   it('returns only the reduced difference and improves but does not hide negative stock', () => {
@@ -140,14 +140,18 @@ describe('sales invoice edit stock validation', () => {
     expect(plan.movements[0]).toMatchObject({ stockDelta: -2, balanceAfter: 18 });
   });
 
-  it('accepts legacy ledger rows matched by invoice number', () => {
-    const plan = edit({ ...original, notes: 'Legacy ledger check' }, products, saleLedger(original, true));
-    expect(plan.stockMovements).toEqual([]);
+  it('accepts legacy ledger rows matched by invoice number when quantity changes', () => {
+    const draft = { ...original, items: [{ ...originalItem, quantity: 11, total: 110 }], subtotal: 110, totalAmount: 110, finalPayable: 110 };
+    const plan = edit(draft, products, saleLedger(original, true));
+    expect(plan.stockMovements).toEqual([
+      { productId: 'box-a', productName: 'Box A', stockDelta: -1, quantity: 1, type: 'OUT', balanceAfter: 19 },
+    ]);
   });
 
-  it('blocks missing or mismatched original ledger movements instead of guessing stock', () => {
-    expect(() => edit({ ...original, notes: 'Missing ledger' }, products, [])).toThrow('Stock ledger mismatch');
+  it('blocks missing or mismatched original ledger movements only for product or quantity edits', () => {
+    const draft = { ...original, items: [{ ...originalItem, quantity: 11, total: 110 }], subtotal: 110, totalAmount: 110, finalPayable: 110 };
+    expect(() => edit(draft, products, [])).toThrow('Stock ledger mismatch');
     const duplicatedLedger = [...saleLedger(original), { ...saleLedger(original)[0]!, id: 'duplicate-ledger', quantity: 5 }];
-    expect(() => edit({ ...original, notes: 'Mismatched ledger' }, products, duplicatedLedger)).toThrow('invoice contains 10 PCS, but its linked ledger movements total 15 PCS outward');
+    expect(() => edit(draft, products, duplicatedLedger)).toThrow('invoice contains 10 PCS, but its linked ledger movements total 15 PCS outward');
   });
 });
