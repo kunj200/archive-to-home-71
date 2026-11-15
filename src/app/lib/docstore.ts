@@ -21,7 +21,7 @@ export const where = (_field: string, _op: string, _value: unknown) => null;
 export const query = (ref: CollectionRef, ..._filters: unknown[]): Query => ({ col: ref.col });
 export const increment = (n: number): Inc => ({ __inc: n });
 
-type Op = { op: 'set' | 'update' | 'delete'; col: string; id: string; data?: unknown };
+type Op = { op: 'set' | 'update' | 'delete' | 'check'; col: string; id: string; data?: unknown };
 
 const clean = (v: unknown) => JSON.parse(JSON.stringify(v ?? {}));
 
@@ -40,6 +40,7 @@ export const deleteDoc = (ref: DocRef) => apply([{ op: 'delete', col: ref.col, i
 export function writeBatch(_db: Db) {
   const ops: Op[] = [];
   return {
+    check(ref: DocRef, data: object) { ops.push({ op: 'check', col: ref.col, id: ref.id, data }); return this; },
     set(ref: DocRef, data: object) { ops.push({ op: 'set', col: ref.col, id: ref.id, data }); return this; },
     update(ref: DocRef, data: object) { ops.push({ op: 'update', col: ref.col, id: ref.id, data }); return this; },
     delete(ref: DocRef) { ops.push({ op: 'delete', col: ref.col, id: ref.id }); return this; },
