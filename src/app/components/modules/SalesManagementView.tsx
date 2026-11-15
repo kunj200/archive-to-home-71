@@ -20,14 +20,20 @@ import {
   MessageSquare,
   Share2,
   Percent,
+  Edit2,
+  History,
 } from 'lucide-react';
 
 export const SalesManagementView: React.FC = () => {
-  const { sales, customers, products, businessProfile, recordSale } = useData();
+  const { sales, customers, products, businessProfile, recordSale, updateSale } = useData();
 
   const [search, setSearch] = useState('');
   const [showAddModal, setShowAddModal] = useState(false);
   const [viewingInvoice, setViewingInvoice] = useState<Sale | null>(null);
+  const [editingInvoice, setEditingInvoice] = useState<Sale | null>(null);
+  const [showEditReasonModal, setShowEditReasonModal] = useState(false);
+  const [editReason, setEditReason] = useState('');
+  const [formError, setFormError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
   // Form State
@@ -47,6 +53,7 @@ export const SalesManagementView: React.FC = () => {
   const [taxPercent, setTaxPercent] = useState<number>(DEFAULT_SALES_GST_PERCENT);
   const [amountPaid, setAmountPaid] = useState<number | ''>('');
   const [paymentMode, setPaymentMode] = useState<Sale['paymentMode']>('UPI');
+  const [paymentReference, setPaymentReference] = useState('');
   const [notes, setNotes] = useState('');
 
   // Line items
@@ -75,7 +82,13 @@ export const SalesManagementView: React.FC = () => {
     setTaxPercent(DEFAULT_SALES_GST_PERCENT);
     setAmountPaid('');
     setPaymentMode('UPI');
+    setPaymentReference('');
     setNotes('');
+    setEditingInvoice(null);
+    showEditReasonModal;
+    setShowEditReasonModal(false);
+    setEditReason('');
+    setFormError('');
     setItems([
       {
         productId: products[0]?.id || '',
