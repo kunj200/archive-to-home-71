@@ -214,43 +214,73 @@ export const SalesManagementView: React.FC = () => {
   const paymentStatus: Sale['paymentStatus'] =
     balanceDue === 0 ? 'PAID' : paidNum > 0 ? 'PARTIAL' : 'UNPAID';
 
+  const invoicePayload = () => ({
+    invoiceNo: editingInvoice?.invoiceNo || invoiceNo.trim(),
+    date,
+    customerId: customerId || undefined,
+    customerName: customerName.trim(),
+    customerPhone: customerPhone.trim(),
+    customerGstin: customerGstin.trim(),
+    items: items.map((item) => ({ ...item, lineTotal: item.total - (item.itemDiscount || 0) })),
+    subtotal: taxableAmount,
+    grossAmount: grossTotal,
+    itemDiscountTotal,
+    billDiscount: billDiscountAmount,
+    billDiscountType,
+    billDiscountPercent: Number(billDiscountPercent) || undefined,
+    totalDiscount,
+    additionalCharges: addCharges,
+    additionalChargesNotes: additionalChargesNotes.trim(),
+    finalPayable: grandTotal,
+    discount: totalDiscount,
+    taxPercent,
+    taxAmount,
+    totalAmount: grandTotal,
+    amountPaid: paidNum,
+    balanceDue,
+    paymentMode,
+    paymentStatus,
+    paymentReference: paymentReference.trim() || undefined,
+    notes: notes.trim(),
+  });
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!customerName.trim() || items.length === 0) return;
+    if (editingInvoice) {
+      setFormError('');
+      setShowEditReasonModal(true);
+      return;
+    }
 
     setSubmitting(true);
+    setFormError('');
     try {
-      await recordSale({
-        invoiceNo: invoiceNo.trim(),
-        date,
-        customerId: customerId || undefined,
-        customerName: customerName.trim(),
-        customerPhone: customerPhone.trim(),
-        customerGstin: customerGstin.trim(),
-        items,
-        subtotal: taxableAmount,
-        grossAmount: grossTotal,
-        itemDiscountTotal,
-        billDiscount: billDiscountAmount,
-        billDiscountType,
-        billDiscountPercent: Number(billDiscountPercent) || undefined,
-        totalDiscount,
-        additionalCharges: addCharges,
-        additionalChargesNotes: additionalChargesNotes.trim(),
-        finalPayable: grandTotal,
-        discount: totalDiscount,
-        taxAmount,
-        totalAmount: grandTotal,
-        amountPaid: paidNum,
-        balanceDue,
-        paymentMode,
-        paymentStatus,
-        notes: notes.trim(),
-      });
+      await recordSale(invoicePayload() as any);
       setShowAddModal(false);
       resetForm();
-    } catch (err) {
+    } catch (err: any) {
       console.error(err);
+      setFormError(err?.message || 'Could not save this invoice. No changes were saved.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleConfirmEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingInvoice || !editReason.trim()) return;
+    setSubmitting(true);
+    setFormError('');
+    try {
+      await updateSale(editingInvoice.id, invoicePayload(), editReason);
+      setShowEditReasonModal(false);
+      setShowAddModal(false);
+      resetForm();
+    } catch (err: any) {
+      console.error(err);
+      setFormError(err?.message || 'Could not edit this invoice. No changes were saved.');
+      setShowEditReasonModal(false);
     } finally {
       setSubmitting(false);
     }
