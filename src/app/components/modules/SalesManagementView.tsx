@@ -24,6 +24,8 @@ import {
   History,
 } from 'lucide-react';
 
+const historyValue = (value: unknown) => value === null || value === undefined || value === '' ? '—' : typeof value === 'object' ? JSON.stringify(value) : String(value);
+
 export const SalesManagementView: React.FC = () => {
   const { sales, customers, products, businessProfile, recordSale, updateSale } = useData();
 
@@ -1268,6 +1270,22 @@ export const SalesManagementView: React.FC = () => {
                       </tbody>
                     </table>
                   </div>
+                </div>
+              )}
+
+              {viewingInvoice.editHistory && viewingInvoice.editHistory.length > 0 && (
+                <div className="space-y-2 border-t border-slate-200 pt-4 no-print">
+                  <h4 className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-700"><History className="h-4 w-4" /> Invoice Edit History</h4>
+                  {viewingInvoice.editHistory.map((entry) => (
+                    <details key={entry.id} className="rounded-xl border border-amber-200 bg-amber-50/60 p-3">
+                      <summary className="cursor-pointer text-xs font-bold text-amber-950">{new Date(entry.editedAt).toLocaleString('en-IN')} — {entry.reason}</summary>
+                      <div className="mt-2 space-y-1 text-[11px] text-slate-700">
+                        {entry.changes.map((change, index) => (
+                          <div key={`${change.field}-${index}`} className="break-words"><strong>{change.field}:</strong> {historyValue(change.previous)} → {historyValue(change.current)}</div>
+                        ))}
+                      </div>
+                    </details>
+                  ))}
                 </div>
               )}
 
