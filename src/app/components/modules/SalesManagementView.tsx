@@ -85,7 +85,6 @@ export const SalesManagementView: React.FC = () => {
     setPaymentReference('');
     setNotes('');
     setEditingInvoice(null);
-    showEditReasonModal;
     setShowEditReasonModal(false);
     setEditReason('');
     setFormError('');
@@ -102,6 +101,30 @@ export const SalesManagementView: React.FC = () => {
 
   const handleOpenAdd = () => {
     resetForm();
+    setShowAddModal(true);
+  };
+
+  const handleOpenEdit = (sale: Sale) => {
+    setEditingInvoice(sale);
+    setCustomerId(sale.customerId || '');
+    setCustomerName(sale.customerName);
+    setCustomerPhone(sale.customerPhone || '');
+    setCustomerGstin(sale.customerGstin || '');
+    setInvoiceNo(sale.invoiceNo);
+    setDate(sale.date);
+    setBillDiscountType(sale.billDiscountType || 'FIXED');
+    setDiscount(sale.billDiscount ?? sale.discount ?? '');
+    setBillDiscountPercent(sale.billDiscountPercent ?? '');
+    setAdditionalCharges(sale.additionalCharges || '');
+    setAdditionalChargesNotes(sale.additionalChargesNotes || '');
+    setTaxPercent(sale.taxPercent ?? (sale.subtotal > 0 ? Math.round((sale.taxAmount / sale.subtotal) * 10000) / 100 : 0));
+    setAmountPaid(sale.amountPaid || 0);
+    setPaymentMode(sale.paymentMode || 'UPI');
+    setPaymentReference(sale.paymentReference || '');
+    setNotes(sale.notes || '');
+    setItems(sale.items.map((item) => ({ ...item })));
+    setEditReason('');
+    setFormError('');
     setShowAddModal(true);
   };
 
@@ -136,7 +159,7 @@ export const SalesManagementView: React.FC = () => {
 
   const handleItemChange = (
     index: number,
-    field: 'productId' | 'quantity' | 'rate',
+    field: 'productId' | 'quantity' | 'rate' | 'itemDiscount',
     val: string | number
   ) => {
     const updated = [...items];
@@ -164,6 +187,11 @@ export const SalesManagementView: React.FC = () => {
         ...updated[index],
         rate,
         total: updated[index].quantity * rate,
+      };
+    } else {
+      updated[index] = {
+        ...updated[index],
+        itemDiscount: Math.max(0, Number(val) || 0),
       };
     }
     setItems(updated);
