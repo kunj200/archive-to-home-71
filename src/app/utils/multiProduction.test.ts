@@ -134,8 +134,9 @@ describe('atomic production persistence', () => {
     revised[0] = { ...revised[0]!, quantityProduced: 50 };
     const e = environment(initial());
     e.env.products = products.map(p => p.id === 'p1' ? { ...p, currentStock: 20 } : p);
-    e.store.set('products/p1', { ...products[0], currentStock: 20 });
-    e.store.set('production_batches/batch', old);
+    const store = e.store as Map<string, any>;
+    store.set('products/p1', { ...products[0], currentStock: 20 });
+    store.set('production_batches/batch', old);
     e.env.productionBatches = [old];
     await saveProductionTransaction(e.env, { ...parent(revised), lines: revised }, old);
     expect(e.store.get('products/p1').currentStock).toBe(-30);
