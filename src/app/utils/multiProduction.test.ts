@@ -37,8 +37,10 @@ describe('multi-product calculations', () => {
   });
   it('rejects duplicate products and invalid quantities', () => {
     const ls = lines();
-    expect(() => validateProductionLines([ls[0],ls[0]])).toThrow('different product');
-    expect(() => validateProductionLines([{...ls[0],quantityProduced:0}])).toThrow('greater than zero');
+    const first = ls[0];
+    if (!first) throw new Error('Missing fixture');
+    expect(() => validateProductionLines([first,first])).toThrow('different product');
+    expect(() => validateProductionLines([{...first,quantityProduced:0}])).toThrow('greater than zero');
   });
   it('detects shared material shortage even when individual rows fit', () => {
     const p = planMultiProduction(undefined, lines(), [], materials.map(m => m.id === 'bottom' ? {...m,currentStock:500} : m), products);
@@ -54,7 +56,10 @@ describe('multi-product calculations', () => {
     expect(p.finishedShortages).toEqual([]);
   });
   it('blocks a sold product reduction with the exact missing quantity', () => {
-    const revised = lines(); revised[0] = {...revised[0],quantityProduced:50};
+    const revised = lines();
+    const first = revised[0];
+    if (!first) throw new Error('Missing fixture');
+    revised[0] = {...first,quantityProduced:50};
     const p = planMultiProduction(parent(),revised,[],materials,products.map(p => p.id === 'p1' ? {...p,currentStock:20} : p));
     expect(p.finishedShortages).toEqual([{id:'p1',name:'Box 1',shortBy:30}]);
   });
