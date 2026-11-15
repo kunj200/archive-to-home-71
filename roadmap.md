@@ -70,3 +70,10 @@
 - [x] Bypass all stock reads, validation and writes when product IDs and quantities are unchanged.
 - [x] Update only invoice payment fields, retained payment history and customer balances; prevent duplicate adjustments.
 - [x] Test a marked temporary ₹700 invoice from Paid to Full Credit, clean up only test records and verify genuine records are unchanged.
+
+# Negative finished-box stock
+
+- [ ] Allow sales and sales edits to deduct exact quantities into negative finished stock with accurate ledger balances.
+- [ ] Allow production edits and deletion to reverse exact finished output into negative stock without changing raw-material safety rules.
+- [ ] Display negative finished stock clearly in Dashboard, Ready Box Stock, Product Master and stock reports.
+- [ ] Run focused calculations and temporary-record browser workflows; clean up test records and verify genuine records are unchanged.
