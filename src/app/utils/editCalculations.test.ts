@@ -75,8 +75,10 @@ describe('production batch edit stock', () => {
     expect(p.shortages).toEqual([]);
   });
 
-  it('blocks deletion with the exact 400 PCS unavailable after stock was consumed', () => {
+  it('keeps the full deletion reversal when 400 PCS were already consumed', () => {
     const p = planFinishedStockEdit('box', 1000, 'box', 0, [{ id: 'box', name: 'Box', currentStock: 600 }]);
+    expect(p.deltas.get('box')).toBe(-1000);
+    expect(600 + (p.deltas.get('box') || 0)).toBe(-400);
     expect(p.shortages[0]).toMatchObject({ available: 600, required: 1000, shortBy: 400, unit: 'PCS' });
   });
 

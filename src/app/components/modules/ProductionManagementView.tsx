@@ -538,7 +538,7 @@ export const ProductionManagementView: React.FC = () => {
             </dl>
 
             <p className="mt-4 text-[11px] leading-relaxed text-amber-800 rounded-xl bg-amber-50 border border-amber-200 p-3">
-              Bottom, Folding and Patti consumption will be restored, and {formatIndianNumber(deletingBatch.quantityProduced)} finished boxes will be removed. Deletion is blocked if that finished quantity is no longer available.
+              Bottom, Folding and Patti consumption will be restored, and {formatIndianNumber(deletingBatch.quantityProduced)} finished boxes will be removed. If those boxes were already sold, finished stock will show the exact negative balance.
             </p>
 
             {deleteError && (

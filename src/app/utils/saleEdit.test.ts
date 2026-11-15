@@ -51,14 +51,16 @@ describe('sales invoice edit planning', () => {
     expect(original.editHistory).toBeUndefined();
   });
 
-  it('reverses original quantities before applying edited products and blocks shortages', () => {
+  it('reverses original quantities before applying edited products and allows negative finished stock', () => {
     const draft = { ...original, items: [{ productId: 'box-b', productName: 'Box B', quantity: 12, rate: 10, total: 120 }], totalAmount: 120, finalPayable: 120, subtotal: 120, balanceDue: 80 };
     const plan = edit(draft, products.map(p => p.id === 'box-b' ? { ...p, currentStock: 20 } : p));
     expect(plan.stockMovements).toEqual([
       { productId: 'box-a', productName: 'Box A', stockDelta: 10, quantity: 10, type: 'IN', balanceAfter: 30 },
       { productId: 'box-b', productName: 'Box B', stockDelta: -12, quantity: 12, type: 'OUT', balanceAfter: 8 },
     ]);
-    expect(() => edit(draft, products.map(p => p.id === 'box-b' ? { ...p, currentStock: 2 } : p))).toThrow('10 PCS short');
+    const negativePlan = edit(draft, products.map(p => p.id === 'box-b' ? { ...p, currentStock: 2 } : p));
+    expect(negativePlan.stockMovements.find((movement) => movement.productId === 'box-b')).toMatchObject({ stockDelta: -12, balanceAfter: -10 });
+    expect(negativePlan.stockBreakdown.find((row) => row.productId === 'box-b')).toMatchObject({ finalStock: -10, shortBy: 10 });
   });
 
   it('moves exact billed, paid, discount and due deltas when the customer changes', () => {
@@ -119,11 +121,14 @@ describe('sales invoice edit stock validation', () => {
     expect(plan.stockBreakdown[0]).toMatchObject({ currentStock: -20, finalStock: -18, shortBy: 0 });
   });
 
-  it('blocks only the additional quantity that would worsen a historical shortage', () => {
+  it('applies an increased sale quantity when it worsens a historical negative balance', () => {
     const negativeProducts = [{ id: 'box-a', name: 'Box A', currentStock: -20 }];
     const draft = { ...original, items: [{ ...originalItem, quantity: 12, total: 120 }], subtotal: 120, totalAmount: 120, finalPayable: 120 };
-    expect(() => edit(draft, negativeProducts)).toThrow('actual stock -20 PCS, original sale 10 PCS, available after reversing the original sale -10 PCS, revised sale 12 PCS');
-    expect(() => edit(draft, negativeProducts)).toThrow('2 PCS short');
+    const plan = edit(draft, negativeProducts);
+    expect(plan.stockMovements).toEqual([
+      { productId: 'box-a', productName: 'Box A', stockDelta: -2, quantity: 2, type: 'OUT', balanceAfter: -22 },
+    ]);
+    expect(plan.stockBreakdown[0]).toMatchObject({ currentStock: -20, availableAfterReversal: -10, finalStock: -22, shortBy: 2 });
   });
 
   it('aggregates duplicate invoice lines and all their ledger rows before validation', () => {

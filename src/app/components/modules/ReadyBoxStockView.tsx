@@ -447,7 +447,7 @@ export const ReadyBoxStockView: React.FC = () => {
                     }`}
                   >
                     {isLow ? <AlertTriangle className="w-3 h-3" /> : <CheckCircle2 className="w-3 h-3" />}
-                    <span>{isLow ? 'Low Stock' : 'In Stock'}</span>
+                    <span>{p.currentStock < 0 ? 'Negative Stock' : isLow ? 'Low Stock' : 'In Stock'}</span>
                   </span>
                 </div>
 

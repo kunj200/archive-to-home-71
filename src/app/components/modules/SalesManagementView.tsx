@@ -793,14 +793,9 @@ export const SalesManagementView: React.FC = () => {
                               Invoice and stock ledger quantities do not match. Saving is blocked so stock is not guessed or deducted twice.
                             </p>
                           )}
-                          {row.shortBy > 0.000001 && (
-                            <p className="rounded-md border border-destructive/30 bg-destructive/5 p-2 text-[11px] font-semibold text-destructive">
-                              Additional stock required: {formatIndianNumber(row.shortBy)} PCS. This edit would create or worsen a shortage and cannot be saved.
-                            </p>
-                          )}
-                          {!ledgerMismatch && row.shortBy <= 0.000001 && row.currentStock < 0 && row.finalStock < 0 && (
+                          {!ledgerMismatch && row.finalStock < 0 && (
                             <p className="rounded-md border border-amber-300 bg-amber-50 p-2 text-[11px] font-semibold text-amber-800">
-                              Existing negative stock remains {formatIndianNumber(row.finalStock)} PCS. This correction does not increase the shortage or create stock.
+                              Negative stock after this edit: {formatIndianNumber(row.finalStock)} PCS. The exact net correction will be saved; no stock will be fabricated or clamped to zero.
                             </p>
                           )}
                         </div>

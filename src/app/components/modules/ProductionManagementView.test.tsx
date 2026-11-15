@@ -168,19 +168,20 @@ describe('ProductionManagementView labour and deletion', () => {
     expect(within(dialog).getByText('BATCH-1')).toBeTruthy();
     expect(within(dialog).getByText('Classic Sweet Box (1 KG)')).toBeTruthy();
     expect(within(dialog).getByText('10 PCS')).toBeTruthy();
+    expect(within(dialog).getByText(/exact negative balance/)).toBeTruthy();
     expect(deleteProductionBatch).not.toHaveBeenCalled();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Delete Batch & Reverse Stock' }));
     await waitFor(() => expect(deleteProductionBatch).toHaveBeenCalledWith('batch-1'));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 
-  it('shows the exact blocked-deletion quantity and keeps the batch visible', async () => {
-    deleteProductionBatch.mockRejectedValue(new Error('Cannot delete batch BATCH-1: 4 PCS of its 10 PCS output are unavailable. No records or stock were changed.'));
+  it('shows an atomic deletion failure and keeps the batch visible', async () => {
+    deleteProductionBatch.mockRejectedValue(new Error('Atomic deletion failed. No records or stock were changed.'));
     mockData({ productionBatches: [existingBatch] });
     render(<ProductionManagementView />);
     fireEvent.click(screen.getByRole('button', { name: 'Delete batch BATCH-1' }));
     fireEvent.click(screen.getByRole('button', { name: 'Delete Batch & Reverse Stock' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('4 PCS of its 10 PCS output are unavailable');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Atomic deletion failed');
     expect(screen.getByRole('button', { name: 'Delete batch BATCH-1' })).toBeTruthy();
     expect(screen.getByRole('dialog', { name: 'Delete Production Batch?' })).toBeTruthy();
   });
