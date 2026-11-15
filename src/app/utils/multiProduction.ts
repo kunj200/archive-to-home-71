@@ -47,12 +47,12 @@ export function buildProductionLine(product: Product, bom: BOM | undefined, quan
     const patti = item?.isPatti || item?.category === 'PATTI' || m.role === 'PATTI';
     const cost = patti ? (item?.ratePerPiece ?? ((item?.avgRate ?? item?.ratePerKg ?? 0) / (item?.piecesPerKg || 1))) : ('unitCost' in m ? Number(m.unitCost) || item?.avgRate || 0 : item?.avgRate || 0);
     materialCost += m.quantity * cost;
-    return { materialId: m.materialId || '', materialName: item?.name || ('materialName' in m ? String(m.materialName) : 'Material'), role: m.role || item?.materialRole || item?.category, unit: patti ? 'PCS' : (item?.unit || 'PCS'), quantity: m.quantity };
+    return { materialId: m.materialId || '', materialName: item?.name || ('materialName' in m ? String(m.materialName) : 'Material'), role: m.role || item?.materialRole || item?.category || '', unit: patti ? 'PCS' : (item?.unit || 'PCS'), quantity: m.quantity };
   });
   const same = saved?.productId === product.id;
   const rate = same ? saved.labourRatePerUnit ?? (saved.quantityProduced > 0 ? saved.totalLabourCost / saved.quantityProduced : 0) : configuredProductLabourRate(product, bom);
   const labour = calculateProductionLabour(rate, quantity);
-  return { id: saved?.id || crypto.randomUUID(), productId: product.id, productName: `${product.name} (${product.size})`, bomId: bom?.id, quantityProduced: quantity, labourRatePerUnit: rate, totalLabourCost: labour, totalMaterialCost: materialCost, unitCost: quantity > 0 ? (materialCost + labour) / quantity : 0, materialsConsumed };
+  return { id: saved?.id || crypto.randomUUID(), productId: product.id, productName: `${product.name} (${product.size})`, ...(bom ? { bomId: bom.id } : {}), quantityProduced: quantity, labourRatePerUnit: rate, totalLabourCost: labour, totalMaterialCost: materialCost, unitCost: quantity > 0 ? (materialCost + labour) / quantity : 0, materialsConsumed };
 }
 
 export function planMultiProduction(old: ProductionBatch | undefined, lines: ProductionLine[], ledger: ProductionStockLedger[], inventory: ConsumptionMaterial[], products: { id: string; name: string; currentStock: number }[]) {
