@@ -37,6 +37,21 @@ export const setDoc = (ref: DocRef, data: object) => apply([{ op: 'set', col: re
 export const updateDoc = (ref: DocRef, data: object) => apply([{ op: 'update', col: ref.col, id: ref.id, data }]);
 export const deleteDoc = (ref: DocRef) => apply([{ op: 'delete', col: ref.col, id: ref.id }]);
 
+export async function getDoc(ref: DocRef) {
+  const { data, error } = await supabase
+    .from('app_documents')
+    .select('id,data')
+    .eq('collection', ref.col)
+    .eq('id', ref.id)
+    .maybeSingle();
+  if (error) throw error;
+  return {
+    id: ref.id,
+    exists: () => !!data,
+    data: () => data ? ({ ...data.data, id: data.data?.id ?? data.id }) : undefined,
+  };
+}
+
 export function writeBatch(_db: Db) {
   const ops: Op[] = [];
   return {
@@ -75,6 +90,12 @@ async function fetchAll(col: string) {
     if (!data || data.length < page) break;
   }
   return rows;
+}
+
+export async function getDocs(q: Query): Promise<Snapshot> {
+  const rows = await fetchAll(q.col);
+  const docs = rows.map((r) => ({ id: r.id, data: () => ({ ...r.data, id: r.data?.id ?? r.id }) }));
+  return { empty: docs.length === 0, docs, forEach: (cb) => docs.forEach(cb) };
 }
 
 function refresh(col: string): Promise<void> {

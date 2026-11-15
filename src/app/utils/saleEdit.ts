@@ -1,4 +1,4 @@
-import type { Customer, PaymentEntry, Product, Sale, SaleEditHistoryEntry, SaleItem } from '../types';
+import type { Customer, PaymentEntry, Product, Sale, SaleEditHistoryEntry, SaleItem, StockLedger } from '../types';
 
 export interface SaleStockMovement {
   productId: string;
@@ -7,6 +7,25 @@ export interface SaleStockMovement {
   quantity: number;
   type: 'IN' | 'OUT';
   balanceAfter: number;
+}
+
+export interface SaleStockBreakdown {
+  productId: string;
+  productName: string;
+  currentStock: number;
+  ledgerQuantity: number;
+  originalQuantity: number;
+  availableAfterReversal: number;
+  revisedQuantity: number;
+  finalStock: number;
+  netStockDelta: number;
+  shortBy: number;
+}
+
+export interface SaleStockPlan {
+  movements: SaleStockMovement[];
+  breakdown: SaleStockBreakdown[];
+  errors: string[];
 }
 
 export interface CustomerLedgerAdjustment {
@@ -20,12 +39,112 @@ export interface CustomerLedgerAdjustment {
 export interface SaleEditPlan {
   sale: Sale;
   stockMovements: SaleStockMovement[];
+  stockBreakdown: SaleStockBreakdown[];
   customerAdjustments: CustomerLedgerAdjustment[];
 }
 
 const moneyEqual = (a: number, b: number) => Math.abs(a - b) < 0.000001;
 const invoicePayable = (sale: Sale) => Number(sale.finalPayable ?? sale.totalAmount ?? 0);
 const invoiceDiscount = (sale: Sale) => Number(sale.totalDiscount ?? sale.discount ?? 0);
+const formatQuantity = (value: number) => String(Number(value.toFixed(6)));
+
+export function planSaleStockEdit(
+  original: Sale,
+  draft: Pick<Sale, 'items'>,
+  products: readonly Pick<Product, 'id' | 'name' | 'currentStock'>[],
+  stockLedger: readonly Pick<StockLedger, 'itemType' | 'itemId' | 'type' | 'quantity' | 'saleId' | 'referenceNo'>[],
+): SaleStockPlan {
+  const quantities = new Map<string, { oldQty: number; newQty: number; name: string }>();
+  const addQuantities = (items: SaleItem[], key: 'oldQty' | 'newQty') => {
+    for (const item of items || []) {
+      const current = quantities.get(item.productId) || { oldQty: 0, newQty: 0, name: item.productName };
+      current[key] += Number(item.quantity) || 0;
+      if (key === 'newQty') current.name = item.productName;
+      quantities.set(item.productId, current);
+    }
+  };
+  addQuantities(original.items, 'oldQty');
+  addQuantities(draft.items, 'newQty');
+
+  const invoiceLedger = stockLedger.filter((entry) =>
+    entry.itemType === 'BOX' &&
+    (entry.saleId === original.id || (!entry.saleId && entry.referenceNo === original.invoiceNo)));
+
+  const movements: SaleStockMovement[] = [];
+  const breakdown: SaleStockBreakdown[] = [];
+  const errors: string[] = [];
+
+  for (const [productId, quantity] of quantities) {
+    const product = products.find((candidate) => candidate.id === productId);
+    if (!product) {
+      errors.push(`Product not found: ${quantity.name}. Restore the product before editing this invoice.`);
+      continue;
+    }
+
+    const currentStock = Number(product.currentStock);
+    if (!Number.isFinite(currentStock)) {
+      errors.push(`Finished stock for ${product.name} is invalid. Correct the product stock before editing this invoice.`);
+      continue;
+    }
+
+    const ledgerQuantity = invoiceLedger
+      .filter((entry) => entry.itemId === productId)
+      .reduce((sum, entry) => {
+        const amount = Number(entry.quantity) || 0;
+        return sum + (entry.type === 'OUT' ? amount : entry.type === 'IN' ? -amount : 0);
+      }, 0);
+    const availableAfterReversal = currentStock + quantity.oldQty;
+    const finalStock = availableAfterReversal - quantity.newQty;
+    const netStockDelta = quantity.oldQty - quantity.newQty;
+    // A historical negative balance may be retained or improved, but an edit may never make it worse.
+    const shortBy = Math.max(0, Math.min(0, currentStock) - finalStock);
+
+    breakdown.push({
+      productId,
+      productName: quantity.name || product.name,
+      currentStock,
+      ledgerQuantity,
+      originalQuantity: quantity.oldQty,
+      availableAfterReversal,
+      revisedQuantity: quantity.newQty,
+      finalStock,
+      netStockDelta,
+      shortBy,
+    });
+
+    if (!moneyEqual(ledgerQuantity, quantity.oldQty)) {
+      errors.push(
+        `Stock ledger mismatch for ${product.name}: the invoice contains ${formatQuantity(quantity.oldQty)} PCS, ` +
+        `but its linked ledger movements total ${formatQuantity(ledgerQuantity)} PCS outward. ` +
+        'No changes were saved; reconcile this invoice ledger before editing.',
+      );
+      continue;
+    }
+
+    if (shortBy > 0.000001) {
+      errors.push(
+        `Insufficient finished stock for ${product.name}: actual stock ${formatQuantity(currentStock)} PCS, ` +
+        `original sale ${formatQuantity(quantity.oldQty)} PCS, available after reversing the original sale ` +
+        `${formatQuantity(availableAfterReversal)} PCS, revised sale ${formatQuantity(quantity.newQty)} PCS. ` +
+        `The revision is ${formatQuantity(shortBy)} PCS short and would leave ${formatQuantity(finalStock)} PCS. No changes were saved.`,
+      );
+      continue;
+    }
+
+    if (!moneyEqual(netStockDelta, 0)) {
+      movements.push({
+        productId,
+        productName: quantity.name || product.name,
+        stockDelta: netStockDelta,
+        quantity: Math.abs(netStockDelta),
+        type: netStockDelta > 0 ? 'IN' : 'OUT',
+        balanceAfter: finalStock,
+      });
+    }
+  }
+
+  return { movements, breakdown, errors };
+}
 
 function changedFields(before: Sale, after: Sale): SaleEditHistoryEntry['changes'] {
   const fields: Array<keyof Sale> = [
@@ -71,6 +190,7 @@ export function planSaleEdit(
   original: Sale,
   draft: Sale,
   products: readonly Pick<Product, 'id' | 'name' | 'currentStock'>[],
+  stockLedger: readonly Pick<StockLedger, 'itemType' | 'itemId' | 'type' | 'quantity' | 'saleId' | 'referenceNo'>[],
   customers: readonly Pick<Customer, 'id'>[],
   reason: string,
   editedAt: string,
@@ -97,6 +217,9 @@ export function planSaleEdit(
       throw new Error('An item discount must be between zero and that item amount.');
     }
   }
+
+  const stockPlan = planSaleStockEdit(original, draft, products, stockLedger);
+  if (stockPlan.errors.length) throw new Error(stockPlan.errors.join(' '));
 
   const payments: PaymentEntry[] = (original.payments || []).map((payment) => ({ ...payment }));
   const paymentDifference = paid - (Number(original.amountPaid) || 0);
@@ -141,39 +264,6 @@ export function planSaleEdit(
     { id: `${original.id}_edit_${editedAt}`, editedAt, reason: cleanReason, changes },
   ];
 
-  const quantities = new Map<string, { oldQty: number; newQty: number; name: string }>();
-  const addQuantities = (items: SaleItem[], key: 'oldQty' | 'newQty') => {
-    for (const item of items || []) {
-      const current = quantities.get(item.productId) || { oldQty: 0, newQty: 0, name: item.productName };
-      current[key] += Number(item.quantity) || 0;
-      if (key === 'newQty') current.name = item.productName;
-      quantities.set(item.productId, current);
-    }
-  };
-  addQuantities(original.items, 'oldQty');
-  addQuantities(draft.items, 'newQty');
-
-  const stockMovements: SaleStockMovement[] = [];
-  for (const [productId, quantity] of quantities) {
-    const product = products.find((candidate) => candidate.id === productId);
-    if (!product) throw new Error(`Product not found: ${quantity.name}. Restore the product before editing this invoice.`);
-    const balanceAfter = Number(product.currentStock) + quantity.oldQty - quantity.newQty;
-    if (balanceAfter < -0.000001) {
-      throw new Error(`Insufficient stock for ${product.name}: ${Math.abs(balanceAfter)} PCS short after reversing the original sale.`);
-    }
-    const dispatchIncrease = quantity.newQty - quantity.oldQty;
-    if (!moneyEqual(dispatchIncrease, 0)) {
-      stockMovements.push({
-        productId,
-        productName: quantity.name,
-        stockDelta: -dispatchIncrease,
-        quantity: Math.abs(dispatchIncrease),
-        type: dispatchIncrease > 0 ? 'OUT' : 'IN',
-        balanceAfter,
-      });
-    }
-  }
-
   const adjustments = new Map<string, CustomerLedgerAdjustment>();
   if (original.customerId) {
     if (!customers.some((customer) => customer.id === original.customerId)) throw new Error('The original customer no longer exists.');
@@ -186,7 +276,8 @@ export function planSaleEdit(
 
   return {
     sale: nextSale,
-    stockMovements,
+    stockMovements: stockPlan.movements,
+    stockBreakdown: stockPlan.breakdown,
     customerAdjustments: [...adjustments.values()].filter((adjustment) =>
       !moneyEqual(adjustment.totalBilled, 0) || !moneyEqual(adjustment.totalPaid, 0) ||
       !moneyEqual(adjustment.balanceDue, 0) || !moneyEqual(adjustment.totalDiscountsAllowed, 0)),

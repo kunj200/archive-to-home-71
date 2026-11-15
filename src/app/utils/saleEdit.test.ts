@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { Sale } from '../types';
-import { planSaleEdit } from './saleEdit';
+import type { Sale, StockLedger } from '../types';
+import { planSaleEdit, planSaleStockEdit } from './saleEdit';
 
 const original: Sale = {
   id: 'sale-1', userId: 'user-1', invoiceNo: 'KP-02', date: '2026-11-01',
@@ -13,9 +13,32 @@ const original: Sale = {
 const products = [{ id: 'box-a', name: 'Box A', currentStock: 20 }, { id: 'box-b', name: 'Box B', currentStock: 3 }];
 const customers = [{ id: 'customer-a' }, { id: 'customer-b' }];
 
+const saleLedger = (sale: Sale, omitSaleId = false): StockLedger[] => sale.items.map((item, index) => ({
+  id: `ledger-${index}`,
+  userId: sale.userId,
+  itemType: 'BOX',
+  itemId: item.productId,
+  itemName: item.productName,
+  date: sale.date,
+  type: 'OUT',
+  quantity: item.quantity,
+  unit: 'PCS',
+  balanceAfter: 0,
+  referenceNo: sale.invoiceNo,
+  ...(omitSaleId ? {} : { saleId: sale.id }),
+  createdAt: sale.createdAt,
+}));
+
+const edit = (
+  draft: Sale,
+  productRows = products,
+  ledger: StockLedger[] = saleLedger(original),
+  reason = 'Correct invoice',
+) => planSaleEdit(original, draft, productRows, ledger, customers, reason, '2026-11-15T10:00:00.000Z');
+
 describe('sales invoice edit planning', () => {
   it('preserves invoice identity and payment history while recording reason and exact changes', () => {
-    const plan = planSaleEdit(original, { ...original, date: '2026-11-02', notes: 'Corrected dispatch' }, products, customers, 'Wrong date', '2026-11-15T10:00:00.000Z');
+    const plan = edit({ ...original, date: '2026-11-02', notes: 'Corrected dispatch' }, products, saleLedger(original), 'Wrong date');
     expect(plan.sale.id).toBe('sale-1');
     expect(plan.sale.invoiceNo).toBe('KP-02');
     expect(plan.sale.payments).toEqual(original.payments);
@@ -29,17 +52,17 @@ describe('sales invoice edit planning', () => {
 
   it('reverses original quantities before applying edited products and blocks shortages', () => {
     const draft = { ...original, items: [{ productId: 'box-b', productName: 'Box B', quantity: 12, rate: 10, total: 120 }], totalAmount: 120, finalPayable: 120, subtotal: 120, balanceDue: 80 };
-    const plan = planSaleEdit(original, draft, products.map(p => p.id === 'box-b' ? { ...p, currentStock: 20 } : p), customers, 'Wrong box', '2026-11-15T10:00:00.000Z');
+    const plan = edit(draft, products.map(p => p.id === 'box-b' ? { ...p, currentStock: 20 } : p));
     expect(plan.stockMovements).toEqual([
       { productId: 'box-a', productName: 'Box A', stockDelta: 10, quantity: 10, type: 'IN', balanceAfter: 30 },
       { productId: 'box-b', productName: 'Box B', stockDelta: -12, quantity: 12, type: 'OUT', balanceAfter: 8 },
     ]);
-    expect(() => planSaleEdit(original, draft, products.map(p => p.id === 'box-b' ? { ...p, currentStock: 2 } : p), customers, 'Wrong box', '2026-11-15T10:00:00.000Z')).toThrow('10 PCS short');
+    expect(() => edit(draft, products.map(p => p.id === 'box-b' ? { ...p, currentStock: 2 } : p))).toThrow('10 PCS short');
   });
 
   it('moves exact billed, paid, discount and due deltas when the customer changes', () => {
     const draft = { ...original, customerId: 'customer-b', customerName: 'New Customer', totalAmount: 80, finalPayable: 80, subtotal: 90, discount: 10, totalDiscount: 10, amountPaid: 50, balanceDue: 30 };
-    const plan = planSaleEdit(original, draft, products, customers, 'Wrong customer', '2026-11-15T10:00:00.000Z');
+    const plan = edit(draft, products, saleLedger(original), 'Wrong customer');
     expect(plan.customerAdjustments).toEqual([
       { customerId: 'customer-a', totalBilled: -100, totalPaid: -40, balanceDue: -60, totalDiscountsAllowed: 0 },
       { customerId: 'customer-b', totalBilled: 80, totalPaid: 50, balanceDue: 30, totalDiscountsAllowed: 10 },
@@ -51,9 +74,79 @@ describe('sales invoice edit planning', () => {
 
   it('keeps settlement discounts and recalculates due without exceeding payable', () => {
     const settled = { ...original, settlementDiscountTotal: 10, balanceDue: 50, settlementDiscounts: [{ id: 'discount-1', date: '2026-11-02', amount: 10, discountType: 'FIXED' as const, stage: 'SETTLEMENT' as const, createdAt: '2026-11-02T00:00:00.000Z' }] };
-    const plan = planSaleEdit(settled, { ...settled, totalAmount: 90, finalPayable: 90, subtotal: 90 }, products, customers, 'Reduce bill', '2026-11-15T10:00:00.000Z');
+    const plan = planSaleEdit(settled, { ...settled, totalAmount: 90, finalPayable: 90, subtotal: 90 }, products, saleLedger(settled), customers, 'Reduce bill', '2026-11-15T10:00:00.000Z');
     expect(plan.sale.balanceDue).toBe(40);
     expect(plan.sale.settlementDiscountTotal).toBe(10);
-    expect(() => planSaleEdit(settled, { ...settled, totalAmount: 45, finalPayable: 45, subtotal: 45 }, products, customers, 'Invalid total', '2026-11-15T10:00:00.000Z')).toThrow('cannot exceed');
+    expect(() => planSaleEdit(settled, { ...settled, totalAmount: 45, finalPayable: 45, subtotal: 45 }, products, saleLedger(settled), customers, 'Invalid total', '2026-11-15T10:00:00.000Z')).toThrow('cannot exceed');
+  });
+});
+
+describe('sales invoice edit stock validation', () => {
+  it('deducts only the increased difference after reversing the original sale once', () => {
+    const draft = { ...original, items: [{ ...original.items[0], quantity: 25, total: 250 }], subtotal: 250, totalAmount: 250, finalPayable: 250 };
+    const plan = edit(draft);
+    expect(plan.stockBreakdown[0]).toMatchObject({
+      currentStock: 20,
+      ledgerQuantity: 10,
+      originalQuantity: 10,
+      availableAfterReversal: 30,
+      revisedQuantity: 25,
+      finalStock: 5,
+      netStockDelta: -5,
+      shortBy: 0,
+    });
+    expect(plan.stockMovements).toEqual([
+      { productId: 'box-a', productName: 'Box A', stockDelta: -5, quantity: 5, type: 'OUT', balanceAfter: 5 },
+    ]);
+  });
+
+  it('allows an unchanged quantity edit without deducting again when historical stock is negative', () => {
+    const negativeProducts = [{ id: 'box-a', name: 'Box A', currentStock: -20 }];
+    const plan = edit({ ...original, notes: 'Customer detail correction' }, negativeProducts);
+    expect(plan.stockMovements).toEqual([]);
+    expect(plan.stockBreakdown[0]).toMatchObject({ availableAfterReversal: -10, finalStock: -20, shortBy: 0 });
+  });
+
+  it('returns only the reduced difference and improves but does not hide negative stock', () => {
+    const negativeProducts = [{ id: 'box-a', name: 'Box A', currentStock: -20 }];
+    const draft = { ...original, items: [{ ...original.items[0], quantity: 8, total: 80 }], subtotal: 80, totalAmount: 80, finalPayable: 80 };
+    const plan = edit(draft, negativeProducts);
+    expect(plan.stockMovements).toEqual([
+      { productId: 'box-a', productName: 'Box A', stockDelta: 2, quantity: 2, type: 'IN', balanceAfter: -18 },
+    ]);
+    expect(plan.stockBreakdown[0]).toMatchObject({ currentStock: -20, finalStock: -18, shortBy: 0 });
+  });
+
+  it('blocks only the additional quantity that would worsen a historical shortage', () => {
+    const negativeProducts = [{ id: 'box-a', name: 'Box A', currentStock: -20 }];
+    const draft = { ...original, items: [{ ...original.items[0], quantity: 12, total: 120 }], subtotal: 120, totalAmount: 120, finalPayable: 120 };
+    expect(() => edit(draft, negativeProducts)).toThrow('actual stock -20 PCS, original sale 10 PCS, available after reversing the original sale -10 PCS, revised sale 12 PCS');
+    expect(() => edit(draft, negativeProducts)).toThrow('2 PCS short');
+  });
+
+  it('aggregates duplicate invoice lines and all their ledger rows before validation', () => {
+    const duplicated: Sale = {
+      ...original,
+      items: [
+        { ...original.items[0], quantity: 4, total: 40 },
+        { ...original.items[0], quantity: 6, total: 60 },
+      ],
+    };
+    const draft = { ...duplicated, items: [{ ...original.items[0], quantity: 12, total: 120 }] };
+    const plan = planSaleStockEdit(duplicated, draft, products, saleLedger(duplicated));
+    expect(plan.errors).toEqual([]);
+    expect(plan.breakdown[0]).toMatchObject({ ledgerQuantity: 10, originalQuantity: 10, finalStock: 18 });
+    expect(plan.movements[0]).toMatchObject({ stockDelta: -2, balanceAfter: 18 });
+  });
+
+  it('accepts legacy ledger rows matched by invoice number', () => {
+    const plan = edit({ ...original, notes: 'Legacy ledger check' }, products, saleLedger(original, true));
+    expect(plan.stockMovements).toEqual([]);
+  });
+
+  it('blocks missing or mismatched original ledger movements instead of guessing stock', () => {
+    expect(() => edit({ ...original, notes: 'Missing ledger' }, products, [])).toThrow('Stock ledger mismatch');
+    const duplicatedLedger = [...saleLedger(original), { ...saleLedger(original)[0], id: 'duplicate-ledger', quantity: 5 }];
+    expect(() => edit({ ...original, notes: 'Mismatched ledger' }, products, duplicatedLedger)).toThrow('invoice contains 10 PCS, but its linked ledger movements total 15 PCS outward');
   });
 });
