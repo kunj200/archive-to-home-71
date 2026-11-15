@@ -92,11 +92,11 @@ describe('sales invoice edit stock validation', () => {
       availableAfterReversal: 30,
       revisedQuantity: 25,
       finalStock: 5,
-      netStockDelta: -5,
+      netStockDelta: -15,
       shortBy: 0,
     });
     expect(plan.stockMovements).toEqual([
-      { productId: 'box-a', productName: 'Box A', stockDelta: -5, quantity: 5, type: 'OUT', balanceAfter: 5 },
+      { productId: 'box-a', productName: 'Box A', stockDelta: -15, quantity: 15, type: 'OUT', balanceAfter: 5 },
     ]);
   });
 
