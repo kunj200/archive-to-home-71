@@ -114,6 +114,26 @@ describe('ProductionManagementView labour and deletion', () => {
   });
   afterEach(cleanup);
 
+  it('adds three distinct products, saves separate lines with the shared worker, and removes a row before saving', async () => {
+    const second = { ...product, id: 'product-2', name: 'Second Box' };
+    const third = { ...product, id: 'product-3', name: 'Third Box' };
+    mockData({ products: [product, second, third], boms: [bomWithLabour(1), { ...bomWithLabour(0.5), id:'bom-2',productId:second.id }, { ...bomWithLabour(0),id:'bom-3',productId:third.id }] });
+    render(<ProductionManagementView />);
+    await openNewAndChooseWorker();
+    fireEvent.click(screen.getByRole('button',{name:/Add Product/}));
+    fireEvent.change(screen.getByRole('combobox',{name:'Product 2 model'}),{target:{value:second.id}});
+    fireEvent.click(screen.getByRole('button',{name:/Add Product/}));
+    fireEvent.change(screen.getByRole('combobox',{name:'Product 3 model'}),{target:{value:third.id}});
+    expect((within(screen.getByRole('combobox',{name:'Product 3 model'})).getByRole('option',{name:/Classic Sweet Box/}) as HTMLOptionElement).disabled).toBe(true);
+    fireEvent.click(screen.getByRole('button',{name:/Confirm Production/}));
+    await waitFor(()=>expect(recordProductionBatch).toHaveBeenCalledTimes(1));
+    expect(recordProductionBatch.mock.calls[0]?.[0]).toMatchObject({quantityProduced:3000,totalLabourCost:1500,karigarId:'worker-2',lines:[{productId:product.id},{productId:second.id},{productId:third.id}]});
+    fireEvent.click(screen.getByRole('button',{name:/Start Production/}));
+    fireEvent.click(screen.getByRole('button',{name:/Add Product/}));
+    fireEvent.click(screen.getByRole('button',{name:'Remove product 2'}));
+    expect(screen.queryByRole('combobox',{name:'Product 2 model'})).toBeNull();
+  });
+
   it.each([
     [1, 1000],
     [0.5, 500],

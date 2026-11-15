@@ -300,9 +300,10 @@ export const ProductionManagementView: React.FC = () => {
                   )}
                 </div>
 
-                <h3 className="font-extrabold text-base text-slate-900 truncate">
+                <h3 className="font-extrabold text-base text-slate-900 break-words">
                   {batch.productName}
                 </h3>
+                {batch.lines?.length > 1 && <div className="space-y-1 text-xs text-muted-foreground">{batch.lines.map(line => <p key={line.id} className="break-words">{line.productName}: {formatIndianNumber(line.quantityProduced)} PCS · Material {formatINR(line.totalMaterialCost)} · Labour {formatINR(line.totalLabourCost)}</p>)}</div>}
 
                 {batch.notes && (
                   <p className="text-xs text-slate-500 italic">{batch.notes}</p>
