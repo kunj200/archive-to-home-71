@@ -47,6 +47,6 @@
 
 # Customer receipt and invoice reconciliation
 
-- [ ] Audit invoice/customer totals and preserve the mismatched financial records.
-- [ ] Link general and invoice-specific receipts atomically, with duplicate protection.
-- [ ] Repair only the evidenced KP-03 receipt link and run focused payment checks.
+- [x] Audit invoice/customer totals and preserve the mismatched financial records.
+- [x] Link general and invoice-specific receipts atomically, with duplicate protection.
+- [x] Repair only the evidenced KP-03 receipt link and run focused payment checks.
