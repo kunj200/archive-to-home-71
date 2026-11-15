@@ -102,8 +102,9 @@ describe('sales invoice edit stock validation', () => {
   });
 
   it('does not inspect stock or its ledger for an unchanged-quantity detail edit', () => {
-    expect(hasSaleStockChanges(original, { ...original, notes: 'Customer detail correction' })).toBe(false);
-    const plan = edit({ ...original, notes: 'Customer detail correction' }, [], []);
+    const detailDraft = { ...original, notes: 'Customer detail correction' };
+    expect(hasSaleStockChanges(original, detailDraft)).toBe(false);
+    const plan = edit(detailDraft, [], []);
     expect(plan.stockMovements).toEqual([]);
     expect(plan.stockBreakdown).toEqual([]);
   });
@@ -199,7 +200,8 @@ describe('payment-only sales invoice editing', () => {
   });
 
   it('ignores rate, discount and date changes for stock but still detects a real product or quantity change', () => {
-    expect(hasSaleStockChanges(paid700, { ...paid700, date: '2026-11-02', items: [{ ...paid700.items[0]!, rate: 90, total: 630 }] })).toBe(false);
+    const detailDraft = { ...paid700, date: '2026-11-02', items: [{ ...paid700.items[0]!, rate: 90, total: 630 }] };
+    expect(hasSaleStockChanges(paid700, detailDraft)).toBe(false);
     expect(hasSaleStockChanges(paid700, { ...paid700, items: [{ ...paid700.items[0]!, quantity: 8, total: 800 }] })).toBe(true);
     expect(hasSaleStockChanges(paid700, { ...paid700, items: [{ ...paid700.items[0]!, productId: 'box-b' }] })).toBe(true);
   });
