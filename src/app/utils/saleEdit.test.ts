@@ -10,7 +10,7 @@ const original: Sale = {
   balanceDue: 60, paymentMode: 'CASH', paymentStatus: 'PARTIAL', createdAt: '2026-11-01T00:00:00.000Z',
   payments: [{ id: 'payment-1', date: '2026-11-01', amount: 40, paymentMode: 'CASH', createdAt: '2026-11-01T00:00:00.000Z' }],
 };
-const originalItem = originalItem!;
+const originalItem = original.items[0]!;
 const products = [{ id: 'box-a', name: 'Box A', currentStock: 20 }, { id: 'box-b', name: 'Box B', currentStock: 3 }];
 const customers = [{ id: 'customer-a' }, { id: 'customer-b' }];
 
