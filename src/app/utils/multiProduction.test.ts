@@ -1,0 +1,129 @@
+import { describe, it, expect } from 'vitest';
+import { buildProductionLine, productionLines, summarizeProduction, planMultiProduction, validateProductionLines } from './multiProduction';
+import { calculateLabourPayroll } from './labourPayroll';
+import { saveProductionTransaction } from './productionTransaction';
+
+const materials: any[] = [
+  { id: 'bottom', name: 'Bottom', currentStock: 1000, unit: 'PCS', avgRate: 2 },
+  { id: 'fold', name: 'Folding', currentStock: 1000, unit: 'PCS', avgRate: 3 },
+  { id: 'patti-a', name: 'Patti A', currentStock: 10, unit: 'KG', isPatti: true, piecesPerKg: 100, avgRate: 100 },
+  { id: 'patti-b', name: 'Patti B', currentStock: 10, unit: 'KG', isPatti: true, piecesPerKg: 200, avgRate: 100 },
+];
+const products: any[] = [1, 2, 3].map(i => ({ id: `p${i}`, name: `Box ${i}`, size: '1KG', currentStock: 100 }));
+const recipes: any[] = [1, 2, 3].map(i => ({ id: `b${i}`, productId: `p${i}`, batchBaseQty: 100, labourCostPerUnit: [1, 0.5, 0][i - 1], items: [
+  { materialId: 'bottom', role: 'BOTTOM', quantityNeeded: i * 100, unitCost: 2 },
+  { materialId: 'fold', role: 'FOLDING', quantityNeeded: 100, unitCost: 3 },
+  { materialId: i === 2 ? 'patti-b' : 'patti-a', role: 'PATTI', quantityNeeded: 100, unitCost: 0 },
+] }));
+const lines = () => products.map((p, i) => buildProductionLine(p, recipes[i], 100, materials));
+const parent = (ls = lines()): any => ({ id: 'batch', batchNumber: 'TEST', date: '2026-11-15', createdAt: '2026-11-15', productId: ls[0]?.productId, productName: 'Test', quantityProduced: ls.reduce((s,l) => s+l.quantityProduced,0), materialsConsumed: ls.flatMap(l => l.materialsConsumed || []), totalLabourCost: 150, totalMaterialCost: 0, unitCost: 0, lines: ls, karigarId: 'w', karigarName: 'Worker' });
+
+describe('multi-product calculations', () => {
+  it('computes three separate recipes and each Patti conversion independently', () => {
+    const ls = lines();
+    expect(ls.map(l => l.materialsConsumed?.map(m => m.quantity))).toEqual([[100,100,100],[200,100,100],[300,100,100]]);
+    expect(ls.map(l => l.totalMaterialCost)).toEqual([600,750,1000]);
+    expect(ls.map(l => l.totalLabourCost)).toEqual([100,50,0]);
+    const p = planMultiProduction(undefined,ls,[],materials,products);
+    expect(Object.fromEntries(p.consumed)).toEqual({ bottom:600, fold:300, 'patti-a':2, 'patti-b':0.5 });
+    expect(Object.fromEntries(p.finishedDeltas)).toEqual({p1:100,p2:100,p3:100});
+  });
+  it('totals quantities, materials and labour without counting the parent twice', () => {
+    expect(summarizeProduction(lines())).toEqual({products:3,boxes:300,bottom:600,folding:300,patti:300,materialCost:2350,labourCost:150,batchCost:2500});
+    const report = calculateLabourPayroll([{id:'w',name:'Worker'} as any],[parent()],[]);
+    expect(report.totalLabourEarned).toBe(150);
+    expect(report.workers[0]?.boxesProduced).toBe(300);
+    expect(report.workers[0]?.productionBatchCount).toBe(1);
+  });
+  it('rejects duplicate products and invalid quantities', () => {
+    const ls = lines();
+    expect(() => validateProductionLines([ls[0],ls[0]])).toThrow('different product');
+    expect(() => validateProductionLines([{...ls[0],quantityProduced:0}])).toThrow('greater than zero');
+  });
+  it('detects shared material shortage even when individual rows fit', () => {
+    const p = planMultiProduction(undefined, lines(), [], materials.map(m => m.id === 'bottom' ? {...m,currentStock:500} : m), products);
+    expect(p.materialPlan.shortages[0]?.shortBy).toBe(100);
+  });
+  it('reverses original deductions before applying revised three-product consumption', () => {
+    const old = parent();
+    const revised = lines(); revised[0] = buildProductionLine(products[0],recipes[0],50,materials,old.lines[0]);
+    const p = planMultiProduction(old,revised,[],materials,products);
+    expect(p.materialPlan.deltas.get('bottom')).toBe(50);
+    expect(p.materialPlan.deltas.get('patti-a')).toBe(0.5);
+    expect(p.finishedDeltas.get('p1')).toBe(-50);
+    expect(p.finishedShortages).toEqual([]);
+  });
+  it('blocks a sold product reduction with the exact missing quantity', () => {
+    const revised = lines(); revised[0] = {...revised[0],quantityProduced:50};
+    const p = planMultiProduction(parent(),revised,[],materials,products.map(p => p.id === 'p1' ? {...p,currentStock:20} : p));
+    expect(p.finishedShortages).toEqual([{id:'p1',name:'Box 1',shortBy:30}]);
+  });
+  it('keeps legacy single-product snapshots and saved historical labour intact', () => {
+    const legacy = {...parent(), lines:undefined, quantityProduced:100, totalLabourCost:50};
+    const snapshot = JSON.stringify(legacy);
+    expect(productionLines(legacy)).toHaveLength(1);
+    const rebuilt = buildProductionLine(products[0], {...recipes[0],labourCostPerUnit:9},200,materials,productionLines(legacy)[0]);
+    expect(rebuilt.totalLabourCost).toBe(100);
+    expect(JSON.stringify(legacy)).toBe(snapshot);
+  });
+});
+
+function environment(initial: Map<string, any>, failAt = -1) {
+  let store = new Map([...initial].map(([k,v])=>[k,structuredClone(v)]));
+  const ops: any[] = []; let seq = 0; let commits = 0;
+  const batch: any = {};
+  for (const kind of ['set','update','delete','check']) batch[kind] = (ref: string,data: any) => {ops.push({kind,ref,data});return batch;};
+  batch.commit = async () => {
+    commits++;
+    const next = new Map([...store].map(([k,v])=>[k,structuredClone(v)]));
+    for (const [i,op] of ops.entries()) {
+      if (i === failAt) throw new Error('Injected failure');
+      const cur = next.get(op.ref);
+      if (op.kind==='check') {
+        if (op.data.absent && cur) throw new Error('Exists');
+        if (op.data.equals && (!cur || Object.entries(op.data.equals).some(([k,v]) => JSON.stringify(cur[k] ?? null)!==JSON.stringify(v)))) throw new Error('Stale stock');
+      }
+      if (op.kind==='set') next.set(op.ref,structuredClone(op.data));
+      if (op.kind==='delete') next.delete(op.ref);
+      if (op.kind==='update') {
+        if (!cur) throw new Error('Missing');
+        for (const [key,value] of Object.entries(op.data)) cur[key] = value && typeof value==='object' && '__inc' in value ? (cur[key] || 0) + Number(value.__inc) : structuredClone(value);
+      }
+    }
+    store = next;
+  };
+  return { get store(){return store;}, get commits(){return commits;}, ops, env:{ inventoryItems:materials,products,stockLedger:[],productionBatches:[],userId:'owner',batch,ref:(c:string,id:string)=>`${c}/${id}`,increment:(v:number)=>({__inc:v}),createId:()=>`test-${++seq}`,getInventoryCollection:(id:string)=>id.startsWith('p')&&!id.startsWith('patti')?'products':'materials' } };
+}
+const initial = () => new Map([...materials.map(m=>[`materials/${m.id}`,m] as [string,any]),...products.map(p=>[`products/${p.id}`,p] as [string,any]), ['purchases/protected',{amount:123.45}]]);
+describe('atomic production persistence', () => {
+  it('saves one parent and three linked lines, individual stocks and shared worker snapshots', async () => {
+    const e = environment(initial());
+    await saveProductionTransaction(e.env,{...parent(),lines:lines()});
+    expect(e.commits).toBe(1);
+    expect([...e.store.keys()].filter(k=>k.startsWith('production_batches/'))).toHaveLength(1);
+    const saved = [...e.store.entries()].filter(([k])=>k.startsWith('production_lines/')).map(([,v])=>v);
+    expect(saved).toHaveLength(3);
+    expect(saved.every(l=>l.karigarId==='w' && l.karigarName==='Worker' && l.productionBatchId==='test-1')).toBe(true);
+    expect(e.store.get('products/p1').currentStock).toBe(200);
+    expect(e.store.get('products/p2').currentStock).toBe(200);
+    expect(e.store.get('materials/bottom').currentStock).toBe(400);
+    expect(e.store.get('materials/patti-b').currentStock).toBe(9.5);
+    expect(e.store.get('purchases/protected')).toEqual({amount:123.45});
+  });
+  it('rolls back every line, stock and ledger when any operation fails', async () => {
+    const original = initial(); const e = environment(original, 15);
+    await expect(saveProductionTransaction(e.env,{...parent(),lines:lines()})).rejects.toThrow('Injected failure');
+    expect(e.store).toEqual(original);
+  });
+  it('rejects stale stock inside the transaction and leaves all documents unchanged', async () => {
+    const original = initial(); original.set('products/p2',{...products[1],currentStock:1});
+    const e = environment(original);
+    await expect(saveProductionTransaction(e.env,{...parent(),lines:lines()})).rejects.toThrow('Stale stock');
+    expect(e.store).toEqual(original);
+  });
+  it('rejects an existing batch number before attempting a commit', async () => {
+    const e = environment(initial()); e.env.productionBatches = [parent()] as any;
+    await expect(saveProductionTransaction(e.env,{...parent(),lines:lines()})).rejects.toThrow('Batch number already exists');
+    expect(e.commits).toBe(0);
+  });
+});
