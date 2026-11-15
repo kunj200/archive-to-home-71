@@ -44,3 +44,9 @@
 
 - [x] Continue KP invoice numbering from KP-02, place Add Box Item below all rows, and default GST to zero with manual selection preserved.
 - [x] Verify tests and the invoice form without saving or changing existing records.
+
+# Customer receipt and invoice reconciliation
+
+- [x] Audit invoice/customer totals and preserve the mismatched financial records.
+- [x] Link general and invoice-specific receipts atomically, with duplicate protection.
+- [x] Repair only the evidenced KP-03 receipt link and run focused payment checks.

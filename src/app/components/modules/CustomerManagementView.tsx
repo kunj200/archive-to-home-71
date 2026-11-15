@@ -55,6 +55,7 @@ export const CustomerManagementView: React.FC = () => {
   const [settlementReason, setSettlementReason] = useState('Round-off / ग्राहक छूट');
   const [payRef, setPayRef] = useState('');
   const [paymentNotes, setPaymentNotes] = useState('');
+  const [paymentError, setPaymentError] = useState('');
 
   const resetForm = () => {
     setName('');
@@ -92,6 +93,7 @@ export const CustomerManagementView: React.FC = () => {
     setSettlementReason('Round-off / ग्राहक छूट');
     setPayRef('');
     setPaymentNotes('');
+    setPaymentError('');
     setShowPaymentModal(true);
   };
 
@@ -154,6 +156,7 @@ export const CustomerManagementView: React.FC = () => {
     if (numericAmount <= 0 && numericDiscount <= 0) return;
 
     setSubmitting(true);
+    setPaymentError('');
     try {
       await recordCustomerPayment(
         selectedCustomer.id,
@@ -170,8 +173,9 @@ export const CustomerManagementView: React.FC = () => {
       );
       setShowPaymentModal(false);
       setSelectedCustomer(null);
-    } catch (err) {
+    } catch (err: any) {
       console.error(err);
+      setPaymentError(err?.message || 'Could not record this receipt. No payment was saved.');
     } finally {
       setSubmitting(false);
     }
@@ -864,6 +868,12 @@ export const CustomerManagementView: React.FC = () => {
                   <span>{formatINR(Math.max(0, selectedCustomer.balanceDue - ((Number(paymentAmount) || 0) + (Number(settlementDiscount) || 0))))}</span>
                 </div>
               </div>
+
+              {paymentError && (
+                <div role="alert" className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700">
+                  {paymentError}
+                </div>
+              )}
 
               <div className="flex gap-3 pt-2">
                 <button
