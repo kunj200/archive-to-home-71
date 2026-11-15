@@ -127,7 +127,7 @@ export function planSaleEdit(
     paymentStatus: balanceDue <= 0.000001 ? 'PAID' : paid > 0 ? 'PARTIAL' : 'UNPAID',
     payments,
     settlementDiscounts: (original.settlementDiscounts || []).map((discount) => ({ ...discount })),
-    settlementDiscountTotal: settlement,
+    settlementDiscountTotal: original.settlementDiscountTotal,
     updatedAt: editedAt,
     editHistory: [],
   };
