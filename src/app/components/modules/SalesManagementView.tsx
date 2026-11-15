@@ -1,10 +1,11 @@
 // @ts-nocheck -- imported as-is from the original project (written for a looser TypeScript config)
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { useData } from '../../context/DataContext';
 import { formatINR, formatIndianNumber, formatDate, getTodayDate } from '../../utils/formatters';
 import { Sale, SaleItem } from '../../types';
 import { Button } from '@/components/ui/button';
 import { DEFAULT_SALES_GST_PERCENT, nextSalesInvoiceNumber } from '../../utils/salesInvoiceDefaults';
+import { planSaleStockEdit } from '../../utils/saleEdit';
 import {
   Receipt,
   Plus,
@@ -27,7 +28,7 @@ import {
 const historyValue = (value: unknown) => value === null || value === undefined || value === '' ? '—' : typeof value === 'object' ? JSON.stringify(value) : String(value);
 
 export const SalesManagementView: React.FC = () => {
-  const { sales, customers, products, businessProfile, recordSale, updateSale } = useData();
+  const { sales, customers, products, stockLedger, businessProfile, recordSale, updateSale } = useData();
 
   const [search, setSearch] = useState('');
   const [showAddModal, setShowAddModal] = useState(false);
@@ -68,6 +69,11 @@ export const SalesManagementView: React.FC = () => {
       total: (500 * (products[0]?.salePrice || 18)),
     },
   ]);
+
+  const editStockPlan = useMemo(
+    () => editingInvoice ? planSaleStockEdit(editingInvoice, { items }, products, stockLedger) : null,
+    [editingInvoice, items, products, stockLedger],
+  );
 
   const resetForm = () => {
     setCustomerId('');
@@ -250,6 +256,10 @@ export const SalesManagementView: React.FC = () => {
     e.preventDefault();
     if (!customerName.trim() || items.length === 0) return;
     if (editingInvoice) {
+      if (editStockPlan?.errors.length) {
+        setFormError(editStockPlan.errors.join(' '));
+        return;
+      }
       setFormError('');
       setShowEditReasonModal(true);
       return;
@@ -735,6 +745,57 @@ export const SalesManagementView: React.FC = () => {
                     <span>+ Add Box Item</span>
                   </Button>
                 </div>
+
+                {editingInvoice && editStockPlan && (
+                  <section aria-label="Invoice edit stock breakdown" className="mt-4 rounded-xl border border-border bg-background p-3 space-y-3">
+                    <div>
+                      <h4 className="text-xs font-extrabold text-foreground">Stock Check / स्टॉक जाँच</h4>
+                      <p className="mt-1 text-[11px] leading-relaxed text-muted-foreground">
+                        Current finished stock includes this invoice. The original sale is reversed once, then only the revised difference is applied.
+                      </p>
+                    </div>
+                    {editStockPlan.breakdown.map((row) => {
+                      const ledgerMismatch = Math.abs(row.ledgerQuantity - row.originalQuantity) > 0.000001;
+                      return (
+                        <div key={row.productId} data-testid={`edit-stock-${row.productId}`} className="rounded-lg border border-border bg-muted/30 p-3 space-y-2">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="text-xs font-bold text-foreground">{row.productName}</span>
+                            <span className={`text-[11px] font-bold ${row.netStockDelta > 0 ? 'text-primary' : row.netStockDelta < 0 ? 'text-amber-700' : 'text-muted-foreground'}`}>
+                              {row.netStockDelta > 0
+                                ? `+${formatIndianNumber(row.netStockDelta)} PCS returned`
+                                : row.netStockDelta < 0
+                                  ? `${formatIndianNumber(row.netStockDelta)} PCS additional deduction`
+                                  : 'No net stock change'}
+                            </span>
+                          </div>
+                          <dl className="grid grid-cols-2 sm:grid-cols-5 gap-2 text-[11px]">
+                            <div><dt className="text-muted-foreground">Current finished stock</dt><dd className="font-extrabold text-foreground">{formatIndianNumber(row.currentStock)} PCS</dd></div>
+                            <div><dt className="text-muted-foreground">Original sale quantity</dt><dd className="font-extrabold text-foreground">{formatIndianNumber(row.originalQuantity)} PCS</dd></div>
+                            <div><dt className="text-muted-foreground">Available after reversal</dt><dd className="font-extrabold text-foreground">{formatIndianNumber(row.availableAfterReversal)} PCS</dd></div>
+                            <div><dt className="text-muted-foreground">Revised sale quantity</dt><dd className="font-extrabold text-foreground">{formatIndianNumber(row.revisedQuantity)} PCS</dd></div>
+                            <div className="col-span-2 sm:col-span-1"><dt className="text-muted-foreground">Final stock</dt><dd className={`font-extrabold ${row.finalStock < 0 ? 'text-destructive' : 'text-primary'}`}>{formatIndianNumber(row.finalStock)} PCS</dd></div>
+                          </dl>
+                          <p className="text-[10px] text-muted-foreground">Linked ledger net original sale: {formatIndianNumber(row.ledgerQuantity)} PCS</p>
+                          {ledgerMismatch && (
+                            <p className="rounded-md border border-destructive/30 bg-destructive/5 p-2 text-[11px] font-semibold text-destructive">
+                              Invoice and stock ledger quantities do not match. Saving is blocked so stock is not guessed or deducted twice.
+                            </p>
+                          )}
+                          {row.shortBy > 0.000001 && (
+                            <p className="rounded-md border border-destructive/30 bg-destructive/5 p-2 text-[11px] font-semibold text-destructive">
+                              Additional stock required: {formatIndianNumber(row.shortBy)} PCS. This edit would create or worsen a shortage and cannot be saved.
+                            </p>
+                          )}
+                          {!ledgerMismatch && row.shortBy <= 0.000001 && row.currentStock < 0 && row.finalStock < 0 && (
+                            <p className="rounded-md border border-amber-300 bg-amber-50 p-2 text-[11px] font-semibold text-amber-800">
+                              Existing negative stock remains {formatIndianNumber(row.finalStock)} PCS. This correction does not increase the shortage or create stock.
+                            </p>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </section>
+                )}
               </div>
 
               {/* Discounts & Additional Charges */}
