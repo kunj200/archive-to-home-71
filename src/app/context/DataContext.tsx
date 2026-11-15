@@ -11,6 +11,8 @@ import {
   deleteDoc,
   writeBatch,
   increment,
+  getDoc,
+  getDocs,
 } from '../lib/docstore';
 import { db, handleFirestoreError, OperationType } from '../lib/docstore';
 import { useAuth } from './AuthContext';
@@ -2325,12 +2327,20 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const updateSale = async (id: string, data: Partial<Sale>, reason: string) => {
     if (!user) throw new Error('User not authenticated');
-    const original = sales.find((sale) => sale.id === id);
-    if (!original) throw new Error('Invoice unavailable. Refresh before editing.');
-    const now = new Date().toISOString();
-    const plan = planSaleEdit(original, { ...original, ...data }, products, customers, reason, now);
 
     try {
+      // Validate against fresh records, not a possibly stale realtime snapshot.
+      const [originalSnapshot, productSnapshot, ledgerSnapshot] = await Promise.all([
+        getDoc(doc(db, 'sales', id)),
+        getDocs(query(collection(db, 'products'))),
+        getDocs(query(collection(db, 'stock_ledger'))),
+      ]);
+      if (!originalSnapshot.exists()) throw new Error('Invoice unavailable. Refresh before editing.');
+      const original = originalSnapshot.data() as Sale;
+      const currentProducts = productSnapshot.docs.map((snapshot) => snapshot.data() as Product);
+      const currentLedger = ledgerSnapshot.docs.map((snapshot) => snapshot.data() as StockLedger);
+      const now = new Date().toISOString();
+      const plan = planSaleEdit(original, { ...original, ...data }, currentProducts, currentLedger, customers, reason, now);
       const batch = writeBatch(db);
       batch.check(doc(db, 'sales', id), { equals: {
         updatedAt: original.updatedAt ?? null,
@@ -2343,7 +2353,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       batch.update(doc(db, 'sales', id), plan.sale);
 
       for (const movement of plan.stockMovements) {
-        const product = products.find((candidate) => candidate.id === movement.productId)!;
+        const product = currentProducts.find((candidate) => candidate.id === movement.productId)!;
         batch.check(doc(db, 'products', movement.productId), { equals: { currentStock: product.currentStock } });
         batch.update(doc(db, 'products', movement.productId), {
           currentStock: increment(movement.stockDelta),

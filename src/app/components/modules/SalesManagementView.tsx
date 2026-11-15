@@ -1,10 +1,11 @@
 // @ts-nocheck -- imported as-is from the original project (written for a looser TypeScript config)
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { useData } from '../../context/DataContext';
 import { formatINR, formatIndianNumber, formatDate, getTodayDate } from '../../utils/formatters';
 import { Sale, SaleItem } from '../../types';
 import { Button } from '@/components/ui/button';
 import { DEFAULT_SALES_GST_PERCENT, nextSalesInvoiceNumber } from '../../utils/salesInvoiceDefaults';
+import { planSaleStockEdit } from '../../utils/saleEdit';
 import {
   Receipt,
   Plus,
@@ -27,7 +28,7 @@ import {
 const historyValue = (value: unknown) => value === null || value === undefined || value === '' ? '—' : typeof value === 'object' ? JSON.stringify(value) : String(value);
 
 export const SalesManagementView: React.FC = () => {
-  const { sales, customers, products, businessProfile, recordSale, updateSale } = useData();
+  const { sales, customers, products, stockLedger, businessProfile, recordSale, updateSale } = useData();
 
   const [search, setSearch] = useState('');
   const [showAddModal, setShowAddModal] = useState(false);
@@ -68,6 +69,11 @@ export const SalesManagementView: React.FC = () => {
       total: (500 * (products[0]?.salePrice || 18)),
     },
   ]);
+
+  const editStockPlan = useMemo(
+    () => editingInvoice ? planSaleStockEdit(editingInvoice, { items }, products, stockLedger) : null,
+    [editingInvoice, items, products, stockLedger],
+  );
 
   const resetForm = () => {
     setCustomerId('');
@@ -250,6 +256,10 @@ export const SalesManagementView: React.FC = () => {
     e.preventDefault();
     if (!customerName.trim() || items.length === 0) return;
     if (editingInvoice) {
+      if (editStockPlan?.errors.length) {
+        setFormError(editStockPlan.errors.join(' '));
+        return;
+      }
       setFormError('');
       setShowEditReasonModal(true);
       return;
