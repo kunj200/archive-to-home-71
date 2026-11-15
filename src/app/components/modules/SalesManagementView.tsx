@@ -20,14 +20,22 @@ import {
   MessageSquare,
   Share2,
   Percent,
+  Edit2,
+  History,
 } from 'lucide-react';
 
+const historyValue = (value: unknown) => value === null || value === undefined || value === '' ? '—' : typeof value === 'object' ? JSON.stringify(value) : String(value);
+
 export const SalesManagementView: React.FC = () => {
-  const { sales, customers, products, businessProfile, recordSale } = useData();
+  const { sales, customers, products, businessProfile, recordSale, updateSale } = useData();
 
   const [search, setSearch] = useState('');
   const [showAddModal, setShowAddModal] = useState(false);
   const [viewingInvoice, setViewingInvoice] = useState<Sale | null>(null);
+  const [editingInvoice, setEditingInvoice] = useState<Sale | null>(null);
+  const [showEditReasonModal, setShowEditReasonModal] = useState(false);
+  const [editReason, setEditReason] = useState('');
+  const [formError, setFormError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
   // Form State
@@ -47,6 +55,7 @@ export const SalesManagementView: React.FC = () => {
   const [taxPercent, setTaxPercent] = useState<number>(DEFAULT_SALES_GST_PERCENT);
   const [amountPaid, setAmountPaid] = useState<number | ''>('');
   const [paymentMode, setPaymentMode] = useState<Sale['paymentMode']>('UPI');
+  const [paymentReference, setPaymentReference] = useState('');
   const [notes, setNotes] = useState('');
 
   // Line items
@@ -75,7 +84,12 @@ export const SalesManagementView: React.FC = () => {
     setTaxPercent(DEFAULT_SALES_GST_PERCENT);
     setAmountPaid('');
     setPaymentMode('UPI');
+    setPaymentReference('');
     setNotes('');
+    setEditingInvoice(null);
+    setShowEditReasonModal(false);
+    setEditReason('');
+    setFormError('');
     setItems([
       {
         productId: products[0]?.id || '',
@@ -89,6 +103,30 @@ export const SalesManagementView: React.FC = () => {
 
   const handleOpenAdd = () => {
     resetForm();
+    setShowAddModal(true);
+  };
+
+  const handleOpenEdit = (sale: Sale) => {
+    setEditingInvoice(sale);
+    setCustomerId(sale.customerId || '');
+    setCustomerName(sale.customerName);
+    setCustomerPhone(sale.customerPhone || '');
+    setCustomerGstin(sale.customerGstin || '');
+    setInvoiceNo(sale.invoiceNo);
+    setDate(sale.date);
+    setBillDiscountType(sale.billDiscountType || 'FIXED');
+    setDiscount(sale.billDiscount ?? sale.discount ?? '');
+    setBillDiscountPercent(sale.billDiscountPercent ?? '');
+    setAdditionalCharges(sale.additionalCharges || '');
+    setAdditionalChargesNotes(sale.additionalChargesNotes || '');
+    setTaxPercent(sale.taxPercent ?? (sale.subtotal > 0 ? Math.round((sale.taxAmount / sale.subtotal) * 10000) / 100 : 0));
+    setAmountPaid(sale.amountPaid || 0);
+    setPaymentMode(sale.paymentMode || 'UPI');
+    setPaymentReference(sale.paymentReference || '');
+    setNotes(sale.notes || '');
+    setItems(sale.items.map((item) => ({ ...item })));
+    setEditReason('');
+    setFormError('');
     setShowAddModal(true);
   };
 
@@ -123,7 +161,7 @@ export const SalesManagementView: React.FC = () => {
 
   const handleItemChange = (
     index: number,
-    field: 'productId' | 'quantity' | 'rate',
+    field: 'productId' | 'quantity' | 'rate' | 'itemDiscount',
     val: string | number
   ) => {
     const updated = [...items];
@@ -152,6 +190,11 @@ export const SalesManagementView: React.FC = () => {
         rate,
         total: updated[index].quantity * rate,
       };
+    } else {
+      updated[index] = {
+        ...updated[index],
+        itemDiscount: Math.max(0, Number(val) || 0),
+      };
     }
     setItems(updated);
   };
@@ -173,43 +216,73 @@ export const SalesManagementView: React.FC = () => {
   const paymentStatus: Sale['paymentStatus'] =
     balanceDue === 0 ? 'PAID' : paidNum > 0 ? 'PARTIAL' : 'UNPAID';
 
+  const invoicePayload = () => ({
+    invoiceNo: editingInvoice?.invoiceNo || invoiceNo.trim(),
+    date,
+    customerId: customerId || undefined,
+    customerName: customerName.trim(),
+    customerPhone: customerPhone.trim(),
+    customerGstin: customerGstin.trim(),
+    items: items.map((item) => ({ ...item, lineTotal: item.total - (item.itemDiscount || 0) })),
+    subtotal: taxableAmount,
+    grossAmount: grossTotal,
+    itemDiscountTotal,
+    billDiscount: billDiscountAmount,
+    billDiscountType,
+    billDiscountPercent: Number(billDiscountPercent) || undefined,
+    totalDiscount,
+    additionalCharges: addCharges,
+    additionalChargesNotes: additionalChargesNotes.trim(),
+    finalPayable: grandTotal,
+    discount: totalDiscount,
+    taxPercent,
+    taxAmount,
+    totalAmount: grandTotal,
+    amountPaid: paidNum,
+    balanceDue,
+    paymentMode,
+    paymentStatus,
+    paymentReference: paymentReference.trim() || undefined,
+    notes: notes.trim(),
+  });
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!customerName.trim() || items.length === 0) return;
+    if (editingInvoice) {
+      setFormError('');
+      setShowEditReasonModal(true);
+      return;
+    }
 
     setSubmitting(true);
+    setFormError('');
     try {
-      await recordSale({
-        invoiceNo: invoiceNo.trim(),
-        date,
-        customerId: customerId || undefined,
-        customerName: customerName.trim(),
-        customerPhone: customerPhone.trim(),
-        customerGstin: customerGstin.trim(),
-        items,
-        subtotal: taxableAmount,
-        grossAmount: grossTotal,
-        itemDiscountTotal,
-        billDiscount: billDiscountAmount,
-        billDiscountType,
-        billDiscountPercent: Number(billDiscountPercent) || undefined,
-        totalDiscount,
-        additionalCharges: addCharges,
-        additionalChargesNotes: additionalChargesNotes.trim(),
-        finalPayable: grandTotal,
-        discount: totalDiscount,
-        taxAmount,
-        totalAmount: grandTotal,
-        amountPaid: paidNum,
-        balanceDue,
-        paymentMode,
-        paymentStatus,
-        notes: notes.trim(),
-      });
+      await recordSale(invoicePayload() as any);
       setShowAddModal(false);
       resetForm();
-    } catch (err) {
+    } catch (err: any) {
       console.error(err);
+      setFormError(err?.message || 'Could not save this invoice. No changes were saved.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleConfirmEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingInvoice || !editReason.trim()) return;
+    setSubmitting(true);
+    setFormError('');
+    try {
+      await updateSale(editingInvoice.id, invoicePayload(), editReason);
+      setShowEditReasonModal(false);
+      setShowAddModal(false);
+      resetForm();
+    } catch (err: any) {
+      console.error(err);
+      setFormError(err?.message || 'Could not edit this invoice. No changes were saved.');
+      setShowEditReasonModal(false);
     } finally {
       setSubmitting(false);
     }
@@ -355,7 +428,7 @@ export const SalesManagementView: React.FC = () => {
                   <th className="py-3.5 px-4 text-right">Paid (₹)</th>
                   <th className="py-3.5 px-4 text-right">Balance Due / उधारी</th>
                   <th className="py-3.5 px-4 text-center">Status</th>
-                  <th className="py-3.5 px-4 text-center">Print / व्यू</th>
+                  <th className="py-3.5 px-4 text-center">Actions / कार्रवाई</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 font-medium text-slate-800">
@@ -424,6 +497,15 @@ export const SalesManagementView: React.FC = () => {
                       <div className="flex items-center justify-center gap-1.5">
                         <button
                           type="button"
+                          onClick={() => handleOpenEdit(s)}
+                          className="px-2.5 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 text-xs font-bold transition-colors inline-flex items-center gap-1 cursor-pointer"
+                          title="Edit Invoice"
+                        >
+                          <Edit2 className="w-3.5 h-3.5" />
+                          <span>Edit</span>
+                        </button>
+                        <button
+                          type="button"
                           onClick={() => shareOnWhatsApp(s)}
                           className="px-2.5 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-bold transition-colors inline-flex items-center gap-1 cursor-pointer"
                           title="WhatsApp पर भेजें"
@@ -462,9 +544,9 @@ export const SalesManagementView: React.FC = () => {
             <div className="flex items-center justify-between pb-4 border-b border-slate-100">
               <div>
                 <h3 className="font-extrabold text-lg text-slate-900">
-                  New Sales Invoice / नया ग्राहक बिल
+                  {editingInvoice ? `Edit ${editingInvoice.invoiceNo} / बिल संशोधित करें` : 'New Sales Invoice / नया ग्राहक बिल'}
                 </h3>
-                <p className="text-xs text-slate-500">डिब्बों की बिक्री व ग्राहक चालान दर्ज करें</p>
+                <p className="text-xs text-slate-500">{editingInvoice ? 'Invoice number and payment history are preserved' : 'डिब्बों की बिक्री व ग्राहक चालान दर्ज करें'}</p>
               </div>
               <button
                 type="button"
@@ -545,7 +627,8 @@ export const SalesManagementView: React.FC = () => {
                     required
                     value={invoiceNo}
                     onChange={(e) => setInvoiceNo(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs lg:text-sm font-mono font-bold focus:ring-2 focus:ring-emerald-500 focus:outline-none"
+                    readOnly={!!editingInvoice}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs lg:text-sm font-mono font-bold focus:ring-2 focus:ring-emerald-500 focus:outline-none read-only:bg-slate-100 read-only:text-slate-500"
                   />
                 </div>
 
@@ -575,7 +658,7 @@ export const SalesManagementView: React.FC = () => {
                   {items.map((item, idx) => (
                     <div
                       key={idx}
-                      className="p-3 bg-white rounded-xl border border-slate-200 flex flex-col sm:flex-row items-center gap-2.5"
+                      className="p-3 bg-white rounded-xl border border-slate-200 flex flex-col md:flex-row md:flex-wrap items-center gap-2.5"
                     >
                       <div className="flex-1 w-full">
                         <select
@@ -614,6 +697,21 @@ export const SalesManagementView: React.FC = () => {
                           value={item.rate}
                           onChange={(e) => handleItemChange(idx, 'rate', e.target.value)}
                           placeholder="Rate"
+                          className="w-full px-2 py-2 rounded-lg border border-slate-300 text-xs font-bold text-center"
+                        />
+                      </div>
+
+                      <div className="w-full md:w-28 flex items-center gap-1">
+                        <span className="text-xs text-slate-400">Disc ₹</span>
+                        <input
+                          type="number"
+                          step="any"
+                          min="0"
+                          max={item.total}
+                          value={item.itemDiscount || ''}
+                          onChange={(e) => handleItemChange(idx, 'itemDiscount', e.target.value)}
+                          placeholder="0"
+                          aria-label={`Item ${idx + 1} discount`}
                           className="w-full px-2 py-2 rounded-lg border border-slate-300 text-xs font-bold text-center"
                         />
                       </div>
@@ -744,6 +842,7 @@ export const SalesManagementView: React.FC = () => {
                     <option value={5}>5% (Packaging)</option>
                     <option value={12}>12% (Standard)</option>
                     <option value={18}>18%</option>
+                    {![0, 5, 12, 18].includes(taxPercent) && <option value={taxPercent}>{taxPercent}% (Existing)</option>}
                   </select>
                 </div>
               </div>
@@ -776,8 +875,8 @@ export const SalesManagementView: React.FC = () => {
                 </div>
               </div>
 
-              {/* Payment Amount & Mode */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {/* Payment Amount, Mode & Reference */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
                   <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
                     Amount Paid Now / अभी प्राप्त राशि (₹)
@@ -810,7 +909,24 @@ export const SalesManagementView: React.FC = () => {
                     <option value="CREDIT">Full Credit (उधारी)</option>
                   </select>
                 </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
+                    Payment Ref / Txn ID
+                  </label>
+                  <input
+                    type="text"
+                    value={paymentReference}
+                    onChange={(e) => setPaymentReference(e.target.value)}
+                    placeholder="UPI / Bank reference"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-semibold focus:ring-2 focus:ring-emerald-500 focus:outline-none"
+                  />
+                </div>
               </div>
+
+              {editingInvoice && (
+                <p className="text-[11px] text-slate-500 -mt-1">Changing Paid Amount adds a dated payment adjustment; existing receipt entries remain unchanged.</p>
+              )}
 
               <div>
                 <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
@@ -824,6 +940,12 @@ export const SalesManagementView: React.FC = () => {
                   className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-medium focus:ring-2 focus:ring-emerald-500 focus:outline-none"
                 />
               </div>
+
+              {formError && (
+                <div role="alert" className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700">
+                  {formError}
+                </div>
+              )}
 
               {/* Submit Buttons */}
               <div className="flex gap-3 pt-3">
@@ -839,7 +961,37 @@ export const SalesManagementView: React.FC = () => {
                   disabled={submitting}
                   className="flex-1 py-3 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs shadow-md transition-all cursor-pointer disabled:opacity-50"
                 >
-                  {submitting ? 'Generating Bill...' : 'Create Invoice & Dispatch / बिल बनाएं'}
+                  {submitting ? 'Saving...' : editingInvoice ? 'Continue to Edit Reason / कारण दर्ज करें' : 'Create Invoice & Dispatch / बिल बनाएं'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {showEditReasonModal && editingInvoice && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4">
+          <div className="fixed inset-0 bg-slate-900/70 backdrop-blur-xs" onClick={() => !submitting && setShowEditReasonModal(false)} />
+          <div className="relative z-10 w-full max-w-md rounded-3xl border border-slate-200 bg-white p-6 shadow-2xl">
+            <div className="flex items-center gap-2 text-amber-800">
+              <History className="h-5 w-5" />
+              <h3 className="text-lg font-extrabold">Reason for Editing / संशोधन का कारण</h3>
+            </div>
+            <p className="mt-2 text-xs text-slate-500">This reason, date/time and all changed fields will be permanently saved in Invoice Edit History.</p>
+            <form onSubmit={handleConfirmEdit} className="mt-4 space-y-4">
+              <textarea
+                required
+                autoFocus
+                rows={4}
+                value={editReason}
+                onChange={(e) => setEditReason(e.target.value)}
+                placeholder="Example: Customer name and dispatched quantity were incorrect"
+                className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-amber-500"
+              />
+              <div className="flex gap-3">
+                <button type="button" disabled={submitting} onClick={() => setShowEditReasonModal(false)} className="flex-1 rounded-xl border border-slate-300 py-3 text-xs font-bold text-slate-700">Back</button>
+                <button type="submit" disabled={submitting || !editReason.trim()} className="flex-1 rounded-xl bg-amber-700 py-3 text-xs font-bold text-white disabled:opacity-50">
+                  {submitting ? 'Saving...' : 'Confirm & Save Edit'}
                 </button>
               </div>
             </form>
@@ -1118,6 +1270,22 @@ export const SalesManagementView: React.FC = () => {
                       </tbody>
                     </table>
                   </div>
+                </div>
+              )}
+
+              {viewingInvoice.editHistory && viewingInvoice.editHistory.length > 0 && (
+                <div className="space-y-2 border-t border-slate-200 pt-4 no-print">
+                  <h4 className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-700"><History className="h-4 w-4" /> Invoice Edit History</h4>
+                  {viewingInvoice.editHistory.map((entry) => (
+                    <details key={entry.id} className="rounded-xl border border-amber-200 bg-amber-50/60 p-3">
+                      <summary className="cursor-pointer text-xs font-bold text-amber-950">{new Date(entry.editedAt).toLocaleString('en-IN')} — {entry.reason}</summary>
+                      <div className="mt-2 space-y-1 text-[11px] text-slate-700">
+                        {entry.changes.map((change, index) => (
+                          <div key={`${change.field}-${index}`} className="break-words"><strong>{change.field}:</strong> {historyValue(change.previous)} → {historyValue(change.current)}</div>
+                        ))}
+                      </div>
+                    </details>
+                  ))}
                 </div>
               )}
 

@@ -42,6 +42,7 @@ import { saveProductionTransaction } from '../utils/productionTransaction';
 import { productionLines } from '../utils/multiProduction';
 import { calculateMaterialStockValue, calculatePurchaseCostState } from '../utils/inventoryCalculations';
 import { planCustomerReceipt } from '../utils/customerReceipts';
+import { planSaleEdit } from '../utils/saleEdit';
 import {
   findProductionBoxLedger,
   findProductionMaterialLedger,
@@ -193,6 +194,7 @@ interface DataContextType {
 
   // Sales Actions
   recordSale: (data: Omit<Sale, 'id' | 'userId' | 'createdAt'>) => Promise<string>;
+  updateSale: (id: string, data: Partial<Sale>, reason: string) => Promise<void>;
 
   // Customer Actions
   addCustomer: (data: Omit<Customer, 'id' | 'userId' | 'createdAt'>) => Promise<string>;
@@ -2295,6 +2297,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
           unit: 'PCS',
           balanceAfter: newStock,
           referenceNo: data.invoiceNo,
+          saleId,
           notes: `Sold to ${data.customerName} @ ₹${item.rate}`,
           createdAt: new Date().toISOString(),
         };
@@ -2316,6 +2319,75 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       return saleId;
     } catch (err) {
       handleFirestoreError(err, OperationType.WRITE, 'sales');
+      throw err;
+    }
+  };
+
+  const updateSale = async (id: string, data: Partial<Sale>, reason: string) => {
+    if (!user) throw new Error('User not authenticated');
+    const original = sales.find((sale) => sale.id === id);
+    if (!original) throw new Error('Invoice unavailable. Refresh before editing.');
+    const now = new Date().toISOString();
+    const plan = planSaleEdit(original, { ...original, ...data }, products, customers, reason, now);
+
+    try {
+      const batch = writeBatch(db);
+      batch.check(doc(db, 'sales', id), { equals: {
+        updatedAt: original.updatedAt ?? null,
+        totalAmount: original.totalAmount ?? null,
+        amountPaid: original.amountPaid ?? null,
+        balanceDue: original.balanceDue ?? null,
+        items: original.items ?? null,
+        payments: original.payments ?? null,
+      } });
+      batch.update(doc(db, 'sales', id), plan.sale);
+
+      for (const movement of plan.stockMovements) {
+        const product = products.find((candidate) => candidate.id === movement.productId)!;
+        batch.check(doc(db, 'products', movement.productId), { equals: { currentStock: product.currentStock } });
+        batch.update(doc(db, 'products', movement.productId), {
+          currentStock: increment(movement.stockDelta),
+          updatedAt: now,
+        });
+        const ledgerId = createId();
+        batch.set(doc(db, 'stock_ledger', ledgerId), {
+          id: ledgerId,
+          userId: user.uid,
+          itemType: 'BOX',
+          itemId: movement.productId,
+          itemName: movement.productName,
+          date: now.slice(0, 10),
+          type: movement.type,
+          quantity: movement.quantity,
+          unit: 'PCS',
+          balanceAfter: movement.balanceAfter,
+          referenceNo: original.invoiceNo,
+          saleId: id,
+          notes: `Invoice ${original.invoiceNo} edit correction: ${reason.trim()}`,
+          createdAt: now,
+        } as StockLedger);
+      }
+
+      for (const adjustment of plan.customerAdjustments) {
+        const customer = customers.find((candidate) => candidate.id === adjustment.customerId)!;
+        batch.check(doc(db, 'customers', adjustment.customerId), { equals: {
+          totalBilled: customer.totalBilled ?? null,
+          totalPaid: customer.totalPaid ?? null,
+          balanceDue: customer.balanceDue ?? null,
+          totalDiscountsAllowed: customer.totalDiscountsAllowed ?? null,
+        } });
+        batch.update(doc(db, 'customers', adjustment.customerId), {
+          totalBilled: increment(adjustment.totalBilled),
+          totalPaid: increment(adjustment.totalPaid),
+          balanceDue: increment(adjustment.balanceDue),
+          totalDiscountsAllowed: increment(adjustment.totalDiscountsAllowed),
+          updatedAt: now,
+        });
+      }
+
+      await batch.commit();
+    } catch (err) {
+      handleFirestoreError(err, OperationType.UPDATE, `sales/${id}`);
       throw err;
     }
   };
@@ -2829,6 +2901,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
         updateProductionBatch,
         deleteProductionBatch,
         recordSale,
+        updateSale,
 
         addCustomer,
         updateCustomer,

@@ -2,6 +2,7 @@
 import React, { useState, useMemo } from 'react';
 import { useData } from '../../context/DataContext';
 import { formatINR, formatIndianNumber, formatDate, getTodayDate } from '../../utils/formatters';
+import { buildCustomerLedgerMessage, customerLedgerWhatsAppUrl } from '../../utils/customerLedgerWhatsApp';
 import { Customer, Sale, PaymentMethod } from '../../types';
 import {
   Users,
@@ -308,6 +309,20 @@ export const CustomerManagementView: React.FC = () => {
 
   const handlePrintLedger = () => {
     window.print();
+  };
+
+  const handleWhatsAppLedger = () => {
+    if (!ledgerCustomer) return;
+    try {
+      const message = buildCustomerLedgerMessage(
+        ledgerCustomer,
+        customerLedgerEntries,
+        businessProfile?.businessName || 'Karni Productions',
+      );
+      window.open(customerLedgerWhatsAppUrl(ledgerCustomer.phone, message), '_blank', 'noopener,noreferrer');
+    } catch (error: any) {
+      window.alert(error?.message || 'Could not prepare WhatsApp ledger.');
+    }
   };
 
   // Filter customers
@@ -941,6 +956,14 @@ export const CustomerManagementView: React.FC = () => {
                 </button>
                 <button
                   type="button"
+                  onClick={handleWhatsAppLedger}
+                  className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer shadow-xs"
+                >
+                  <MessageSquare className="w-3.5 h-3.5" />
+                  <span>WhatsApp Ledger</span>
+                </button>
+                <button
+                  type="button"
                   onClick={() => setShowLedgerModal(false)}
                   className="p-1 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-600 ml-1"
                 >
@@ -1016,7 +1039,7 @@ export const CustomerManagementView: React.FC = () => {
                           {row.debit > 0 ? formatINR(row.debit) : '-'}
                         </td>
                         <td className="py-2.5 px-3 text-right font-extrabold text-emerald-800">
-                          {row.credit > 0 ? formatINR(row.credit) : '-'}
+                          {row.credit !== 0 ? formatINR(row.credit) : '-'}
                         </td>
                         <td className="py-2.5 px-3 text-right font-bold text-indigo-900">
                           {row.discount > 0 ? formatINR(row.discount) : '-'}
