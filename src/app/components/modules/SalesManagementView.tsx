@@ -3,6 +3,8 @@ import React, { useState } from 'react';
 import { useData } from '../../context/DataContext';
 import { formatINR, formatIndianNumber, formatDate, getTodayDate } from '../../utils/formatters';
 import { Sale, SaleItem } from '../../types';
+import { Button } from '@/components/ui/button';
+import { DEFAULT_SALES_GST_PERCENT, nextSalesInvoiceNumber } from '../../utils/salesInvoiceDefaults';
 import {
   Receipt,
   Plus,
@@ -34,7 +36,7 @@ export const SalesManagementView: React.FC = () => {
   const [customerPhone, setCustomerPhone] = useState('');
   const [customerGstin, setCustomerGstin] = useState('');
   const [invoiceNo, setInvoiceNo] = useState(
-    `SBM-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`
+    nextSalesInvoiceNumber(sales)
   );
   const [date, setDate] = useState(getTodayDate());
   const [discount, setDiscount] = useState<number | ''>('');
@@ -42,7 +44,7 @@ export const SalesManagementView: React.FC = () => {
   const [billDiscountPercent, setBillDiscountPercent] = useState<number | ''>('');
   const [additionalCharges, setAdditionalCharges] = useState<number | ''>('');
   const [additionalChargesNotes, setAdditionalChargesNotes] = useState('Packaging & Delivery / भाड़ा');
-  const [taxPercent, setTaxPercent] = useState<number>(5);
+  const [taxPercent, setTaxPercent] = useState<number>(DEFAULT_SALES_GST_PERCENT);
   const [amountPaid, setAmountPaid] = useState<number | ''>('');
   const [paymentMode, setPaymentMode] = useState<Sale['paymentMode']>('UPI');
   const [notes, setNotes] = useState('');
@@ -63,14 +65,14 @@ export const SalesManagementView: React.FC = () => {
     setCustomerName('');
     setCustomerPhone('');
     setCustomerGstin('');
-    setInvoiceNo(`SBM-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`);
+    setInvoiceNo(nextSalesInvoiceNumber(sales));
     setDate(getTodayDate());
     setDiscount('');
     setBillDiscountType('FIXED');
     setBillDiscountPercent('');
     setAdditionalCharges('');
     setAdditionalChargesNotes('Packaging & Delivery / भाड़ा');
-    setTaxPercent(5);
+    setTaxPercent(DEFAULT_SALES_GST_PERCENT);
     setAmountPaid('');
     setPaymentMode('UPI');
     setNotes('');
@@ -567,14 +569,6 @@ export const SalesManagementView: React.FC = () => {
                   <span className="text-xs font-bold uppercase tracking-wider text-slate-700">
                     Sweet Box Items / डिब्बों का विवरण:
                   </span>
-                  <button
-                    type="button"
-                    onClick={handleAddItem}
-                    className="px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-800 text-xs font-bold hover:bg-emerald-200 flex items-center gap-1 cursor-pointer"
-                  >
-                    <Plus className="w-3 h-3" />
-                    <span>+ Add Box Item</span>
-                  </button>
                 </div>
 
                 <div className="space-y-2.5">
@@ -638,6 +632,10 @@ export const SalesManagementView: React.FC = () => {
                       </button>
                     </div>
                   ))}
+                  <Button type="button" variant="outline" onClick={handleAddItem} className="w-full text-primary">
+                    <Plus className="w-3 h-3" />
+                    <span>+ Add Box Item</span>
+                  </Button>
                 </div>
               </div>
 

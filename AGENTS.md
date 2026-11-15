@@ -33,3 +33,4 @@ use the editor.
 - Files under `src/app/` imported from the original project may carry `// @ts-nocheck`; remove it only when fixing that file's types. Why: source was written for a looser TS config.
 - Production parents embed line snapshots and atomically mirror them into `production_lines`; reports and payroll read parents only to avoid double counting. Why: supports multi-product runs while retaining legacy batch consumers.
 - Production writes use exact stock/version preconditions inside `apply_doc_ops` before committing any movements. Why: stale concurrent clients must not double-reverse stock or overspend available inventory.
+- Sales invoice defaults are centralized in a pure utility and numbering reads existing invoice numbers. Why: prevents random numbering and makes default rules testable without changing records.
