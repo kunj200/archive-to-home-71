@@ -426,7 +426,7 @@ export const SalesManagementView: React.FC = () => {
                   <th className="py-3.5 px-4 text-right">Paid (₹)</th>
                   <th className="py-3.5 px-4 text-right">Balance Due / उधारी</th>
                   <th className="py-3.5 px-4 text-center">Status</th>
-                  <th className="py-3.5 px-4 text-center">Print / व्यू</th>
+                  <th className="py-3.5 px-4 text-center">Actions / कार्रवाई</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 font-medium text-slate-800">
@@ -495,6 +495,15 @@ export const SalesManagementView: React.FC = () => {
                       <div className="flex items-center justify-center gap-1.5">
                         <button
                           type="button"
+                          onClick={() => handleOpenEdit(s)}
+                          className="px-2.5 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 text-xs font-bold transition-colors inline-flex items-center gap-1 cursor-pointer"
+                          title="Edit Invoice"
+                        >
+                          <Edit2 className="w-3.5 h-3.5" />
+                          <span>Edit</span>
+                        </button>
+                        <button
+                          type="button"
                           onClick={() => shareOnWhatsApp(s)}
                           className="px-2.5 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-bold transition-colors inline-flex items-center gap-1 cursor-pointer"
                           title="WhatsApp पर भेजें"
@@ -533,9 +542,9 @@ export const SalesManagementView: React.FC = () => {
             <div className="flex items-center justify-between pb-4 border-b border-slate-100">
               <div>
                 <h3 className="font-extrabold text-lg text-slate-900">
-                  New Sales Invoice / नया ग्राहक बिल
+                  {editingInvoice ? `Edit ${editingInvoice.invoiceNo} / बिल संशोधित करें` : 'New Sales Invoice / नया ग्राहक बिल'}
                 </h3>
-                <p className="text-xs text-slate-500">डिब्बों की बिक्री व ग्राहक चालान दर्ज करें</p>
+                <p className="text-xs text-slate-500">{editingInvoice ? 'Invoice number and payment history are preserved' : 'डिब्बों की बिक्री व ग्राहक चालान दर्ज करें'}</p>
               </div>
               <button
                 type="button"
@@ -616,7 +625,8 @@ export const SalesManagementView: React.FC = () => {
                     required
                     value={invoiceNo}
                     onChange={(e) => setInvoiceNo(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs lg:text-sm font-mono font-bold focus:ring-2 focus:ring-emerald-500 focus:outline-none"
+                    readOnly={!!editingInvoice}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs lg:text-sm font-mono font-bold focus:ring-2 focus:ring-emerald-500 focus:outline-none read-only:bg-slate-100 read-only:text-slate-500"
                   />
                 </div>
 
@@ -910,7 +920,7 @@ export const SalesManagementView: React.FC = () => {
                   disabled={submitting}
                   className="flex-1 py-3 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs shadow-md transition-all cursor-pointer disabled:opacity-50"
                 >
-                  {submitting ? 'Generating Bill...' : 'Create Invoice & Dispatch / बिल बनाएं'}
+                  {submitting ? 'Saving...' : editingInvoice ? 'Continue to Edit Reason / कारण दर्ज करें' : 'Create Invoice & Dispatch / बिल बनाएं'}
                 </button>
               </div>
             </form>
