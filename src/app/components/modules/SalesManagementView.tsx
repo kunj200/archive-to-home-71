@@ -5,7 +5,7 @@ import { formatINR, formatIndianNumber, formatDate, getTodayDate } from '../../u
 import { Sale, SaleItem } from '../../types';
 import { Button } from '@/components/ui/button';
 import { DEFAULT_SALES_GST_PERCENT, nextSalesInvoiceNumber } from '../../utils/salesInvoiceDefaults';
-import { planSaleStockEdit } from '../../utils/saleEdit';
+import { hasSaleStockChanges, planSaleStockEdit } from '../../utils/saleEdit';
 import {
   Receipt,
   Plus,
@@ -70,8 +70,11 @@ export const SalesManagementView: React.FC = () => {
     },
   ]);
 
+  const editStockChanges = editingInvoice ? hasSaleStockChanges(editingInvoice, { items }) : false;
   const editStockPlan = useMemo(
-    () => editingInvoice ? planSaleStockEdit(editingInvoice, { items }, products, stockLedger) : null,
+    () => editingInvoice && hasSaleStockChanges(editingInvoice, { items })
+      ? planSaleStockEdit(editingInvoice, { items }, products, stockLedger)
+      : null,
     [editingInvoice, items, products, stockLedger],
   );
 
@@ -746,6 +749,15 @@ export const SalesManagementView: React.FC = () => {
                   </Button>
                 </div>
 
+                {editingInvoice && !editStockChanges && (
+                  <section aria-label="Invoice edit stock unchanged" className="mt-4 rounded-xl border border-border bg-muted/30 p-3">
+                    <h4 className="text-xs font-extrabold text-foreground">Stock Unchanged / स्टॉक अपरिवर्तित</h4>
+                    <p className="mt-1 text-[11px] leading-relaxed text-muted-foreground">
+                      Products and quantities are unchanged. This edit will not read, reverse, deduct or add finished stock or stock-ledger entries.
+                    </p>
+                  </section>
+                )}
+
                 {editingInvoice && editStockPlan && (
                   <section aria-label="Invoice edit stock breakdown" className="mt-4 rounded-xl border border-border bg-background p-3 space-y-3">
                     <div>
@@ -961,7 +973,11 @@ export const SalesManagementView: React.FC = () => {
                   </label>
                   <select
                     value={paymentMode}
-                    onChange={(e) => setPaymentMode(e.target.value as Sale['paymentMode'])}
+                    onChange={(e) => {
+                      const mode = e.target.value as Sale['paymentMode'];
+                      setPaymentMode(mode);
+                      if (mode === 'CREDIT') setAmountPaid(0);
+                    }}
                     className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-semibold focus:ring-2 focus:ring-emerald-500 focus:outline-none bg-white"
                   >
                     <option value="UPI">UPI / Google Pay / PhonePe</option>

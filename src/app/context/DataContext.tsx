@@ -44,7 +44,7 @@ import { saveProductionTransaction } from '../utils/productionTransaction';
 import { productionLines } from '../utils/multiProduction';
 import { calculateMaterialStockValue, calculatePurchaseCostState } from '../utils/inventoryCalculations';
 import { planCustomerReceipt } from '../utils/customerReceipts';
-import { planSaleEdit } from '../utils/saleEdit';
+import { hasSaleStockChanges, planSaleEdit } from '../utils/saleEdit';
 import {
   findProductionBoxLedger,
   findProductionMaterialLedger,
@@ -2330,17 +2330,19 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     try {
       // Validate against fresh records, not a possibly stale realtime snapshot.
-      const [originalSnapshot, productSnapshot, ledgerSnapshot] = await Promise.all([
-        getDoc(doc(db, 'sales', id)),
-        getDocs(query(collection(db, 'products'))),
-        getDocs(query(collection(db, 'stock_ledger'))),
-      ]);
+      const originalSnapshot = await getDoc(doc(db, 'sales', id));
       if (!originalSnapshot.exists()) throw new Error('Invoice unavailable. Refresh before editing.');
       const original = originalSnapshot.data() as Sale;
-      const currentProducts = productSnapshot.docs.map((snapshot) => snapshot.data() as Product);
-      const currentLedger = ledgerSnapshot.docs.map((snapshot) => snapshot.data() as StockLedger);
+      const draft = { ...original, ...data };
+      const stockChanged = hasSaleStockChanges(original, draft);
+      // Payment/detail-only edits never read, validate or write finished stock.
+      const [productSnapshot, ledgerSnapshot] = await Promise.all(stockChanged
+        ? [getDocs(query(collection(db, 'products'))), getDocs(query(collection(db, 'stock_ledger')))]
+        : [Promise.resolve(null), Promise.resolve(null)]);
+      const currentProducts = productSnapshot?.docs.map((snapshot) => snapshot.data() as Product) || [];
+      const currentLedger = ledgerSnapshot?.docs.map((snapshot) => snapshot.data() as StockLedger) || [];
       const now = new Date().toISOString();
-      const plan = planSaleEdit(original, { ...original, ...data }, currentProducts, currentLedger, customers, reason, now);
+      const plan = planSaleEdit(original, draft, currentProducts, currentLedger, customers, reason, now);
       const batch = writeBatch(db);
       batch.check(doc(db, 'sales', id), { equals: {
         updatedAt: original.updatedAt ?? null,

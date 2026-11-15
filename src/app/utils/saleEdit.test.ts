@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Sale, StockLedger } from '../types';
-import { planSaleEdit, planSaleStockEdit } from './saleEdit';
+import { hasSaleStockChanges, planSaleEdit, planSaleStockEdit } from './saleEdit';
 
 const original: Sale = {
   id: 'sale-1', userId: 'user-1', invoiceNo: 'KP-02', date: '2026-11-01',
@@ -101,11 +101,12 @@ describe('sales invoice edit stock validation', () => {
     ]);
   });
 
-  it('allows an unchanged quantity edit without deducting again when historical stock is negative', () => {
-    const negativeProducts = [{ id: 'box-a', name: 'Box A', currentStock: -20 }];
-    const plan = edit({ ...original, notes: 'Customer detail correction' }, negativeProducts);
+  it('does not inspect stock or its ledger for an unchanged-quantity detail edit', () => {
+    const detailDraft = { ...original, notes: 'Customer detail correction' };
+    expect(hasSaleStockChanges(original, detailDraft)).toBe(false);
+    const plan = edit(detailDraft, [], []);
     expect(plan.stockMovements).toEqual([]);
-    expect(plan.stockBreakdown[0]).toMatchObject({ availableAfterReversal: -10, finalStock: -20, shortBy: 0 });
+    expect(plan.stockBreakdown).toEqual([]);
   });
 
   it('returns only the reduced difference and improves but does not hide negative stock', () => {
@@ -140,14 +141,68 @@ describe('sales invoice edit stock validation', () => {
     expect(plan.movements[0]).toMatchObject({ stockDelta: -2, balanceAfter: 18 });
   });
 
-  it('accepts legacy ledger rows matched by invoice number', () => {
-    const plan = edit({ ...original, notes: 'Legacy ledger check' }, products, saleLedger(original, true));
-    expect(plan.stockMovements).toEqual([]);
+  it('accepts legacy ledger rows matched by invoice number when quantity changes', () => {
+    const draft = { ...original, items: [{ ...originalItem, quantity: 11, total: 110 }], subtotal: 110, totalAmount: 110, finalPayable: 110 };
+    const plan = edit(draft, products, saleLedger(original, true));
+    expect(plan.stockMovements).toEqual([
+      { productId: 'box-a', productName: 'Box A', stockDelta: -1, quantity: 1, type: 'OUT', balanceAfter: 19 },
+    ]);
   });
 
-  it('blocks missing or mismatched original ledger movements instead of guessing stock', () => {
-    expect(() => edit({ ...original, notes: 'Missing ledger' }, products, [])).toThrow('Stock ledger mismatch');
+  it('blocks missing or mismatched original ledger movements only for product or quantity edits', () => {
+    const draft = { ...original, items: [{ ...originalItem, quantity: 11, total: 110 }], subtotal: 110, totalAmount: 110, finalPayable: 110 };
+    expect(() => edit(draft, products, [])).toThrow('Stock ledger mismatch');
     const duplicatedLedger = [...saleLedger(original), { ...saleLedger(original)[0]!, id: 'duplicate-ledger', quantity: 5 }];
-    expect(() => edit({ ...original, notes: 'Mismatched ledger' }, products, duplicatedLedger)).toThrow('invoice contains 10 PCS, but its linked ledger movements total 15 PCS outward');
+    expect(() => edit(draft, products, duplicatedLedger)).toThrow('invoice contains 10 PCS, but its linked ledger movements total 15 PCS outward');
+  });
+});
+
+describe('payment-only sales invoice editing', () => {
+  const paid700: Sale = {
+    ...original,
+    id: 'sale-700',
+    invoiceNo: 'KP-700',
+    items: [{ ...originalItem, quantity: 7, rate: 100, total: 700 }],
+    subtotal: 700,
+    totalAmount: 700,
+    finalPayable: 700,
+    amountPaid: 700,
+    balanceDue: 0,
+    paymentStatus: 'PAID',
+    payments: [{ id: 'receipt-700', date: '2026-11-01', amount: 700, paymentMode: 'CASH', referenceNo: 'RCPT-700', createdAt: '2026-11-01T00:00:00.000Z' }],
+  };
+
+  it('changes a ₹700 paid invoice to full credit without any stock plan or duplicate receipt', () => {
+    const draft: Sale = { ...paid700, amountPaid: 0, balanceDue: 700, paymentMode: 'CREDIT', paymentStatus: 'UNPAID' };
+    expect(hasSaleStockChanges(paid700, draft)).toBe(false);
+    const plan = planSaleEdit(paid700, draft, [], [], customers, 'Changed to full credit', '2026-11-15T14:00:00.000Z');
+
+    expect(plan.stockMovements).toEqual([]);
+    expect(plan.stockBreakdown).toEqual([]);
+    expect(plan.sale).toMatchObject({ amountPaid: 0, balanceDue: 700, paymentMode: 'CREDIT', paymentStatus: 'UNPAID' });
+    expect(plan.sale.payments).toHaveLength(2);
+    expect(plan.sale.payments?.[0]).toEqual(paid700.payments?.[0]);
+    expect(plan.sale.payments?.[1]).toMatchObject({ amount: -700, paymentMode: 'OTHER', notes: 'Invoice edit payment adjustment: Changed to full credit' });
+    expect(plan.sale.payments?.reduce((sum, payment) => sum + payment.amount, 0)).toBe(0);
+    expect(new Set(plan.sale.payments?.map((payment) => payment.id)).size).toBe(2);
+    expect(plan.customerAdjustments).toEqual([
+      { customerId: 'customer-a', totalBilled: 0, totalPaid: -700, balanceDue: 700, totalDiscountsAllowed: 0 },
+    ]);
+  });
+
+  it('changes only payment mode without adding another payment or requiring stock records', () => {
+    const plan = planSaleEdit(paid700, { ...paid700, paymentMode: 'BANK_TRANSFER' }, [], [], customers, 'Correct payment mode', '2026-11-15T14:01:00.000Z');
+    expect(plan.stockMovements).toEqual([]);
+    expect(plan.sale.payments).toEqual(paid700.payments);
+    expect(plan.sale.amountPaid).toBe(700);
+    expect(plan.sale.balanceDue).toBe(0);
+    expect(plan.customerAdjustments).toEqual([]);
+  });
+
+  it('ignores rate, discount and date changes for stock but still detects a real product or quantity change', () => {
+    const detailDraft = { ...paid700, date: '2026-11-02', items: [{ ...paid700.items[0]!, rate: 90, total: 630 }] };
+    expect(hasSaleStockChanges(paid700, detailDraft)).toBe(false);
+    expect(hasSaleStockChanges(paid700, { ...paid700, items: [{ ...paid700.items[0]!, quantity: 8, total: 800 }] })).toBe(true);
+    expect(hasSaleStockChanges(paid700, { ...paid700, items: [{ ...paid700.items[0]!, productId: 'box-b' }] })).toBe(true);
   });
 });

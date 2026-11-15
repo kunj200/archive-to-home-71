@@ -64,3 +64,9 @@
 - [x] Reverse the original quantity once, apply only the revised net difference, and block only corrections that create or worsen a shortage.
 - [x] Show current stock, original and revised quantities, stock after reversal, final stock, and net correction in the edit form.
 - [x] Run focused calculations and an isolated browser workflow without changing genuine records.
+
+# Payment-only sales invoice editing
+
+- [x] Bypass all stock reads, validation and writes when product IDs and quantities are unchanged.
+- [x] Update only invoice payment fields, retained payment history and customer balances; prevent duplicate adjustments.
+- [x] Test a marked temporary ₹700 invoice from Paid to Full Credit, clean up only test records and verify genuine records are unchanged.
