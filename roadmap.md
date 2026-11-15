@@ -73,7 +73,7 @@
 
 # Negative finished-box stock
 
-- [ ] Allow sales and sales edits to deduct exact quantities into negative finished stock with accurate ledger balances.
-- [ ] Allow production edits and deletion to reverse exact finished output into negative stock without changing raw-material safety rules.
-- [ ] Display negative finished stock clearly in Dashboard, Ready Box Stock, Product Master and stock reports.
-- [ ] Run focused calculations and temporary-record browser workflows; clean up test records and verify genuine records are unchanged.
+- [x] Allow sales and sales edits to deduct exact quantities into negative finished stock with accurate ledger balances.
+- [x] Allow production edits and deletion to reverse exact finished output into negative stock without changing raw-material safety rules.
+- [x] Display negative finished stock clearly in Dashboard, Ready Box Stock, Product Master and stock reports.
+- [x] Run focused calculations and temporary-record browser workflows; clean up test records and verify genuine records are unchanged.
