@@ -106,7 +106,7 @@ export function planSaleEdit(
       date: editedAt.slice(0, 10),
       amount: paymentDifference,
       paymentMode: draft.paymentMode === 'CREDIT' || draft.paymentMode === 'SPLIT' ? 'OTHER' : draft.paymentMode,
-      referenceNo: draft.paymentReference || undefined,
+      ...(draft.paymentReference ? { referenceNo: draft.paymentReference } : {}),
       notes: `Invoice edit payment adjustment: ${cleanReason}`,
       createdAt: editedAt,
     });
