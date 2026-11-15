@@ -90,7 +90,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
   // Low stock items
   const lowMaterials = materials.filter((m) => m.currentStock <= (m.minStockAlert || 0));
-  const lowBoxes = products.filter((p) => p.currentStock <= (p.minStockAlert || 0));
+  const lowBoxes = products
+    .filter((p) => p.currentStock <= (p.minStockAlert || 0))
+    .sort((a, b) => Number(b.currentStock < 0) - Number(a.currentStock < 0) || a.currentStock - b.currentStock);
 
   // Recent production batches
   const recentBatches = [...productionBatches]
