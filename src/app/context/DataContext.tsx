@@ -42,6 +42,7 @@ import { saveProductionTransaction } from '../utils/productionTransaction';
 import { productionLines } from '../utils/multiProduction';
 import { calculateMaterialStockValue, calculatePurchaseCostState } from '../utils/inventoryCalculations';
 import { planCustomerReceipt } from '../utils/customerReceipts';
+import { planSaleEdit } from '../utils/saleEdit';
 import {
   findProductionBoxLedger,
   findProductionMaterialLedger,
@@ -193,6 +194,7 @@ interface DataContextType {
 
   // Sales Actions
   recordSale: (data: Omit<Sale, 'id' | 'userId' | 'createdAt'>) => Promise<string>;
+  updateSale: (id: string, data: Partial<Sale>, reason: string) => Promise<void>;
 
   // Customer Actions
   addCustomer: (data: Omit<Customer, 'id' | 'userId' | 'createdAt'>) => Promise<string>;
@@ -2295,6 +2297,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
           unit: 'PCS',
           balanceAfter: newStock,
           referenceNo: data.invoiceNo,
+          saleId,
           notes: `Sold to ${data.customerName} @ ₹${item.rate}`,
           createdAt: new Date().toISOString(),
         };
@@ -2829,6 +2832,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
         updateProductionBatch,
         deleteProductionBatch,
         recordSale,
+        updateSale,
 
         addCustomer,
         updateCustomer,
