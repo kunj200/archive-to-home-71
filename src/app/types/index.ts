@@ -266,6 +266,22 @@ export interface BOM {
   };
 }
 
+export interface ProductionLine {
+  id: string;
+  productionBatchId?: string;
+  productId: string;
+  productName: string;
+  quantityProduced: number;
+  bomId?: string;
+  karigarId?: string;
+  karigarName?: string;
+  labourRatePerUnit?: number;
+  totalLabourCost: number;
+  totalMaterialCost: number;
+  unitCost: number;
+  materialsConsumed?: { materialId: string; materialName: string; quantity: number; unit: string; role?: string }[];
+}
+
 export interface ProductionBatch {
   id: string;
   userId: string;
@@ -284,6 +300,7 @@ export interface ProductionBatch {
   notes?: string;
   createdAt: string;
   updatedAt?: string;
+  lines?: ProductionLine[]; // absent on historical single-product batches
   editHistory?: { editedAt: string; previous: { date: string; productId: string; productName: string; quantityProduced: number; karigarId?: string; karigarName?: string } }[];
 
   // Consumed materials audit log for this batch
