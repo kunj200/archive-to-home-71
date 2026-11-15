@@ -48,6 +48,21 @@ const invoicePayable = (sale: Sale) => Number(sale.finalPayable ?? sale.totalAmo
 const invoiceDiscount = (sale: Sale) => Number(sale.totalDiscount ?? sale.discount ?? 0);
 const formatQuantity = (value: number) => String(Number(value.toFixed(6)));
 
+/** Only product/quantity changes may touch finished stock. Rates, dates and payment fields never do. */
+export function hasSaleStockChanges(
+  original: Pick<Sale, 'items'>,
+  draft: Pick<Sale, 'items'>,
+): boolean {
+  const differences = new Map<string, number>();
+  for (const item of original.items || []) {
+    differences.set(item.productId, (differences.get(item.productId) || 0) + (Number(item.quantity) || 0));
+  }
+  for (const item of draft.items || []) {
+    differences.set(item.productId, (differences.get(item.productId) || 0) - (Number(item.quantity) || 0));
+  }
+  return [...differences.values()].some((difference) => !moneyEqual(difference, 0));
+}
+
 export function planSaleStockEdit(
   original: Sale,
   draft: Pick<Sale, 'items'>,
@@ -218,7 +233,9 @@ export function planSaleEdit(
     }
   }
 
-  const stockPlan = planSaleStockEdit(original, draft, products, stockLedger);
+  const stockPlan: SaleStockPlan = hasSaleStockChanges(original, draft)
+    ? planSaleStockEdit(original, draft, products, stockLedger)
+    : { movements: [], breakdown: [], errors: [] };
   if (stockPlan.errors.length) throw new Error(stockPlan.errors.join(' '));
 
   const payments: PaymentEntry[] = (original.payments || []).map((payment) => ({ ...payment }));
