@@ -10,6 +10,7 @@ const original: Sale = {
   balanceDue: 60, paymentMode: 'CASH', paymentStatus: 'PARTIAL', createdAt: '2026-11-01T00:00:00.000Z',
   payments: [{ id: 'payment-1', date: '2026-11-01', amount: 40, paymentMode: 'CASH', createdAt: '2026-11-01T00:00:00.000Z' }],
 };
+const originalItem = originalItem!;
 const products = [{ id: 'box-a', name: 'Box A', currentStock: 20 }, { id: 'box-b', name: 'Box B', currentStock: 3 }];
 const customers = [{ id: 'customer-a' }, { id: 'customer-b' }];
 
@@ -83,7 +84,7 @@ describe('sales invoice edit planning', () => {
 
 describe('sales invoice edit stock validation', () => {
   it('deducts only the increased difference after reversing the original sale once', () => {
-    const draft = { ...original, items: [{ ...original.items[0], quantity: 25, total: 250 }], subtotal: 250, totalAmount: 250, finalPayable: 250 };
+    const draft = { ...original, items: [{ ...originalItem, quantity: 25, total: 250 }], subtotal: 250, totalAmount: 250, finalPayable: 250 };
     const plan = edit(draft);
     expect(plan.stockBreakdown[0]).toMatchObject({
       currentStock: 20,
@@ -109,7 +110,7 @@ describe('sales invoice edit stock validation', () => {
 
   it('returns only the reduced difference and improves but does not hide negative stock', () => {
     const negativeProducts = [{ id: 'box-a', name: 'Box A', currentStock: -20 }];
-    const draft = { ...original, items: [{ ...original.items[0], quantity: 8, total: 80 }], subtotal: 80, totalAmount: 80, finalPayable: 80 };
+    const draft = { ...original, items: [{ ...originalItem, quantity: 8, total: 80 }], subtotal: 80, totalAmount: 80, finalPayable: 80 };
     const plan = edit(draft, negativeProducts);
     expect(plan.stockMovements).toEqual([
       { productId: 'box-a', productName: 'Box A', stockDelta: 2, quantity: 2, type: 'IN', balanceAfter: -18 },
@@ -119,7 +120,7 @@ describe('sales invoice edit stock validation', () => {
 
   it('blocks only the additional quantity that would worsen a historical shortage', () => {
     const negativeProducts = [{ id: 'box-a', name: 'Box A', currentStock: -20 }];
-    const draft = { ...original, items: [{ ...original.items[0], quantity: 12, total: 120 }], subtotal: 120, totalAmount: 120, finalPayable: 120 };
+    const draft = { ...original, items: [{ ...originalItem, quantity: 12, total: 120 }], subtotal: 120, totalAmount: 120, finalPayable: 120 };
     expect(() => edit(draft, negativeProducts)).toThrow('actual stock -20 PCS, original sale 10 PCS, available after reversing the original sale -10 PCS, revised sale 12 PCS');
     expect(() => edit(draft, negativeProducts)).toThrow('2 PCS short');
   });
@@ -128,11 +129,11 @@ describe('sales invoice edit stock validation', () => {
     const duplicated: Sale = {
       ...original,
       items: [
-        { ...original.items[0], quantity: 4, total: 40 },
-        { ...original.items[0], quantity: 6, total: 60 },
+        { ...originalItem, quantity: 4, total: 40 },
+        { ...originalItem, quantity: 6, total: 60 },
       ],
     };
-    const draft = { ...duplicated, items: [{ ...original.items[0], quantity: 12, total: 120 }] };
+    const draft = { ...duplicated, items: [{ ...originalItem, quantity: 12, total: 120 }] };
     const plan = planSaleStockEdit(duplicated, draft, products, saleLedger(duplicated));
     expect(plan.errors).toEqual([]);
     expect(plan.breakdown[0]).toMatchObject({ ledgerQuantity: 10, originalQuantity: 10, finalStock: 18 });
@@ -146,7 +147,7 @@ describe('sales invoice edit stock validation', () => {
 
   it('blocks missing or mismatched original ledger movements instead of guessing stock', () => {
     expect(() => edit({ ...original, notes: 'Missing ledger' }, products, [])).toThrow('Stock ledger mismatch');
-    const duplicatedLedger = [...saleLedger(original), { ...saleLedger(original)[0], id: 'duplicate-ledger', quantity: 5 }];
+    const duplicatedLedger = [...saleLedger(original), { ...saleLedger(original)[0]!, id: 'duplicate-ledger', quantity: 5 }];
     expect(() => edit({ ...original, notes: 'Mismatched ledger' }, products, duplicatedLedger)).toThrow('invoice contains 10 PCS, but its linked ledger movements total 15 PCS outward');
   });
 });
