@@ -38,6 +38,8 @@ import {
   PaymentMethod,
 } from '../types';
 import { getTodayDate } from '../utils/formatters';
+import { saveProductionTransaction } from '../utils/productionTransaction';
+import { productionLines } from '../utils/multiProduction';
 import { calculateMaterialStockValue, calculatePurchaseCostState } from '../utils/inventoryCalculations';
 import {
   findProductionBoxLedger,
@@ -1830,6 +1832,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   ) => {
     if (!user) throw new Error('User not authenticated');
+    if (data.lines?.length) return saveProductionTransaction({ inventoryItems, products, stockLedger, productionBatches, userId: user.uid, batch: writeBatch(db), ref: (col, id) => doc(db, col, id), increment, createId, getInventoryCollection }, data);
     const batchId = createId();
     const newBatch: ProductionBatch = {
       ...data,
@@ -2017,6 +2020,11 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (productionEditsInFlight.current.has(id)) return; // ignore repeated Save clicks
     const old = productionBatches.find((b) => b.id === id);
     if (!old) throw new Error('Production batch not found');
+    if (data.lines?.length) {
+      productionEditsInFlight.current.add(id);
+      try { await saveProductionTransaction({ inventoryItems, products, stockLedger, productionBatches, userId: user.uid, batch: writeBatch(db), ref: (col, id) => doc(db, col, id), increment, createId, getInventoryCollection }, data, old); return; }
+      finally { productionEditsInFlight.current.delete(id); }
+    }
     const { allowNegativeStock, ...fields } = data;
     const newLines = fields.materialsConsumed || [];
 
@@ -2110,11 +2118,15 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (productionDeletionsInFlight.current.has(id)) return;
     const old = productionBatches.find((batch) => batch.id === id);
     if (!old) throw new Error('Production batch not found');
+    const outputLines = productionLines(old);
     const finishedProduct = products.find((product) => product.id === old.productId);
     if (!finishedProduct) throw new Error(`Finished product not found for batch ${old.batchNumber}`);
 
     // Aggregate finished stock is the reliable guard because historical sales are not batch-linked.
-    const boxPlan = planFinishedStockEdit(old.productId, old.quantityProduced, old.productId, 0, products as any);
+    const boxPlan = { shortages: outputLines.flatMap(line => {
+      if (!products.some(p => p.id === line.productId)) throw new Error(`Finished product not found: ${line.productName}`);
+      return planFinishedStockEdit(line.productId, line.quantityProduced, line.productId, 0, products as any).shortages;
+    }) };
     if (boxPlan.shortages.length > 0) {
       const shortage = boxPlan.shortages[0];
       throw new Error(
@@ -2134,6 +2146,11 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const batch = writeBatch(db);
       // This required update locks the source batch and makes a concurrent second delete fail,
       // rolling back its entire RPC instead of reversing stock twice.
+      batch.check(doc(db, 'production_batches', id), { equals: { updatedAt: old.updatedAt ?? null } });
+      for (const line of outputLines) {
+        const p = products.find(p => p.id === line.productId);
+        batch.check(doc(db, 'products', line.productId), { equals: { currentStock: p.currentStock } });
+      }
       batch.update(doc(db, 'production_batches', id), { deletionInProgressAt: now, updatedAt: now });
 
       for (const [materialId, quantity] of oldConsumed) {
@@ -2169,28 +2186,18 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
         } as StockLedger);
       }
 
-      const finishedAfter = (finishedProduct.currentStock || 0) - old.quantityProduced;
-      batch.update(doc(db, 'products', old.productId), {
-        currentStock: increment(-old.quantityProduced),
-        updatedAt: now,
-      });
-      const boxLedgerId = createId();
-      batch.set(doc(db, 'stock_ledger', boxLedgerId), {
-        id: boxLedgerId,
-        userId: user.uid,
-        itemType: 'BOX',
-        itemId: old.productId,
-        itemName: old.productName,
-        date: reversalDate,
-        type: 'OUT',
-        quantity: old.quantityProduced,
-        unit: 'PCS',
-        balanceAfter: finishedAfter,
-        referenceNo: old.batchNumber,
-        productionBatchId: id,
-        notes: `Deleted production batch ${old.batchNumber}: reversed ${old.quantityProduced} PCS finished output`,
-        createdAt: now,
-      } as StockLedger);
+      for (const line of outputLines) {
+        const p = products.find(p => p.id === line.productId);
+        batch.update(doc(db, 'products', line.productId), { currentStock: increment(-line.quantityProduced), updatedAt: now });
+        const ledgerId = createId();
+        batch.set(doc(db, 'stock_ledger', ledgerId), {
+          id: ledgerId, userId: user.uid, itemType: 'BOX', itemId: line.productId, itemName: line.productName,
+          date: reversalDate, type: 'OUT', quantity: line.quantityProduced, unit: 'PCS',
+          balanceAfter: p.currentStock - line.quantityProduced, referenceNo: old.batchNumber, productionBatchId: id,
+          notes: `Deleted production batch ${old.batchNumber}: reversed ${line.quantityProduced} PCS finished output`, createdAt: now,
+        });
+        if (old.lines?.length) batch.delete(doc(db, 'production_lines', line.id));
+      }
 
       // Original ledger entries remain as an audit trail; the new entries net them to zero.
       batch.delete(doc(db, 'production_batches', id));
