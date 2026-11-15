@@ -41,6 +41,7 @@ import { getTodayDate } from '../utils/formatters';
 import { saveProductionTransaction } from '../utils/productionTransaction';
 import { productionLines } from '../utils/multiProduction';
 import { calculateMaterialStockValue, calculatePurchaseCostState } from '../utils/inventoryCalculations';
+import { planCustomerReceipt } from '../utils/customerReceipts';
 import {
   findProductionBoxLedger,
   findProductionMaterialLedger,
@@ -270,6 +271,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [stockLedger, setStockLedger] = useState<StockLedger[]>([]);
   const [businessProfile, setBusinessProfile] = useState<BusinessProfile | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
+  const customerReceiptsInFlight = useRef(new Set<string>());
 
   // Subscribe to all collections for current logged in user
   useEffect(() => {
