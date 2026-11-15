@@ -50,3 +50,10 @@
 - [x] Audit invoice/customer totals and preserve the mismatched financial records.
 - [x] Link general and invoice-specific receipts atomically, with duplicate protection.
 - [x] Repair only the evidenced KP-03 receipt link and run focused payment checks.
+
+# Invoice editing and WhatsApp customer ledger
+
+- [ ] Add reason-required invoice editing with immutable invoice numbers, saved change history, and preserved payment entries.
+- [ ] Recalculate stock and old/new customer balances atomically from invoice edit deltas.
+- [ ] Add a complete pre-filled WhatsApp ledger beside Print Ledger using the saved customer mobile number.
+- [ ] Run focused calculation and browser checks with uniquely marked temporary records, then remove only those records.
