@@ -105,7 +105,7 @@ export function planSaleEdit(
       id: `${original.id}_payment_edit_${editedAt}`,
       date: editedAt.slice(0, 10),
       amount: paymentDifference,
-      paymentMode: draft.paymentMode === 'CREDIT' ? 'OTHER' : draft.paymentMode,
+      paymentMode: draft.paymentMode === 'CREDIT' || draft.paymentMode === 'SPLIT' ? 'OTHER' : draft.paymentMode,
       referenceNo: draft.paymentReference || undefined,
       notes: `Invoice edit payment adjustment: ${cleanReason}`,
       createdAt: editedAt,
@@ -127,10 +127,11 @@ export function planSaleEdit(
     paymentStatus: balanceDue <= 0.000001 ? 'PAID' : paid > 0 ? 'PARTIAL' : 'UNPAID',
     payments,
     settlementDiscounts: (original.settlementDiscounts || []).map((discount) => ({ ...discount })),
-    settlementDiscountTotal: original.settlementDiscountTotal,
+    settlementDiscountTotal: settlement,
     updatedAt: editedAt,
     editHistory: [],
   };
+  if (original.settlementDiscountTotal === undefined) delete nextSale.settlementDiscountTotal;
   const changes = changedFields(original, nextSale);
   if (!changes.length && moneyEqual(paymentDifference, 0)) {
     throw new Error('No invoice changes were detected.');
