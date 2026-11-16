@@ -107,7 +107,7 @@
 
 # Supplier payment deletion and audit
 
-- [ ] Keep Edit and Delete actions on active payment entries in both the payment register and supplier account statement.
-- [ ] Replace hard deletion with an audited same-record deletion that reverses every linked bill exactly once.
-- [ ] Atomically recalculate supplier summaries, bill outstanding and statement running balances without duplicate ledger entries.
-- [ ] Add focused deletion/audit tests and verify both browser workflows using only marked temporary records, then clean them up and confirm genuine data is unchanged.
+- [x] Keep Edit and Delete actions on active payment entries in both the payment register and supplier account statement.
+- [x] Replace hard deletion with an audited same-record deletion that reverses every linked bill exactly once.
+- [x] Atomically recalculate supplier summaries, bill outstanding and statement running balances without duplicate ledger entries.
+- [x] Add focused deletion/audit tests and verify both browser workflows using only marked temporary records, then clean them up and confirm genuine data is unchanged.
