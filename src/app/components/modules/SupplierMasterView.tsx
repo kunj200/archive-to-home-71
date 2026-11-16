@@ -413,8 +413,13 @@ export const SupplierMasterView: React.FC = () => {
       if (p.payments && p.payments.length > 0) {
         p.payments.forEach((pay) => {
           // Check if this payment already exists in supplierPayments collection
-          const alreadyInCollection = suppPayments.some(
-            (sp) => sp.date === pay.date && Math.abs(sp.amount - pay.amount) < 0.001
+          const alreadyInCollection = suppPayments.some((sp) =>
+            pay.supplierPaymentId === sp.id ||
+            sp.allocatedBills?.some((allocation) =>
+              allocation.purchaseId === p.id && Math.abs(allocation.allocatedAmount - pay.amount) < 0.001
+            ) ||
+            (sp.purchaseId === p.id && sp.date === pay.date && Math.abs(sp.amount - pay.amount) < 0.001) ||
+            (!sp.purchaseId && !sp.allocatedBills?.length && sp.date === pay.date && Math.abs(sp.amount - pay.amount) < 0.001)
           );
           if (!alreadyInCollection) {
             rawRows.push({
@@ -436,8 +441,13 @@ export const SupplierMasterView: React.FC = () => {
       // Settlement discounts inside bill document
       if (p.settlementDiscounts && p.settlementDiscounts.length > 0) {
         p.settlementDiscounts.forEach((disc) => {
-          const alreadyInCollection = suppPayments.some(
-            (sp) => sp.date === disc.date && Math.abs((sp.settlementDiscount || 0) - disc.amount) < 0.001
+          const alreadyInCollection = suppPayments.some((sp) =>
+            disc.supplierPaymentId === sp.id ||
+            sp.allocatedBills?.some((allocation) =>
+              allocation.purchaseId === p.id && Math.abs((allocation.settlementDiscount || 0) - disc.amount) < 0.001
+            ) ||
+            (sp.purchaseId === p.id && sp.date === disc.date && Math.abs((sp.settlementDiscount || 0) - disc.amount) < 0.001) ||
+            (!sp.purchaseId && !sp.allocatedBills?.length && sp.date === disc.date && Math.abs((sp.settlementDiscount || 0) - disc.amount) < 0.001)
           );
           if (!alreadyInCollection) {
             rawRows.push({
