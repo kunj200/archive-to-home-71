@@ -1,5 +1,5 @@
 // @ts-nocheck -- imported as-is from the original project (written for a looser TypeScript config)
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useRef } from 'react';
 import { useData } from '../../context/DataContext';
 import { formatINR, formatIndianNumber, formatDate, getTodayDate } from '../../utils/formatters';
 import { Supplier, Purchase, SupplierPayment, PaymentMethod } from '../../types';
@@ -69,8 +69,11 @@ export const SupplierMasterView: React.FC = () => {
   const [editDate, setEditDate] = useState(getTodayDate());
   const [editRef, setEditRef] = useState('');
   const [editDiscount, setEditDiscount] = useState<number | ''>('');
+  const [editPurchaseId, setEditPurchaseId] = useState('');
   const [editReason, setEditReason] = useState('');
   const [editNotes, setEditNotes] = useState('');
+  const [editError, setEditError] = useState('');
+  const editSavingRef = useRef(false);
   const [deleteReason, setDeleteReason] = useState('Payment deleted by authorized user');
 
   // Cleanup Confirmation Modal
@@ -368,6 +371,7 @@ export const SupplierMasterView: React.FC = () => {
       discount: number; // Discount conceded (decreases liability)
       mode?: string;
       notes?: string;
+      paymentId?: string;
       runningBalance: number;
     }
 
@@ -467,6 +471,7 @@ export const SupplierMasterView: React.FC = () => {
         discount: 0,
         mode: sp.paymentMode,
         notes: sp.notes,
+        paymentId: sp.id,
       });
 
       if (sp.settlementDiscount && sp.settlementDiscount > 0) {
@@ -543,38 +548,55 @@ export const SupplierMasterView: React.FC = () => {
     setEditDate(pay.date);
     setEditRef(pay.referenceNo || '');
     setEditDiscount(pay.settlementDiscount || '');
+    setEditPurchaseId(
+      pay.allocatedBills && pay.allocatedBills.length > 1
+        ? '__CURRENT__'
+        : pay.allocatedBills?.[0]?.purchaseId || pay.purchaseId || ''
+    );
     setEditReason('');
     setEditNotes(pay.notes || '');
+    setEditError('');
   };
 
   // Submit Edit Payment
   const handleSaveEditPayment = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!editingPayment) return;
+    if (!editingPayment || editSavingRef.current) return;
     if (!editReason.trim()) {
-      alert('बदलाव का कारण (Correction Reason) दर्ज करना अनिवार्य है!');
+      setEditError('बदलाव का कारण (Correction Reason) दर्ज करना अनिवार्य है!');
+      return;
+    }
+    if (Number(editAmount) <= 0) {
+      setEditError('Payment amount must be greater than zero.');
       return;
     }
 
+    editSavingRef.current = true;
     setSubmitting(true);
+    setEditError('');
     try {
       await editSupplierPayment(
         editingPayment.id,
         {
-          amount: Number(editAmount) || 0,
+          amount: Number(editAmount),
           paymentMode: editMode,
           date: editDate,
           referenceNo: editRef.trim(),
           notes: editNotes.trim(),
           settlementDiscount: Number(editDiscount) || 0,
           settlementReason: 'Payment Edit Correction',
+          purchaseId: editPurchaseId === '__CURRENT__' ? undefined : editPurchaseId || null,
+          preserveExistingAllocations: editPurchaseId === '__CURRENT__',
         },
         editReason.trim()
       );
       setEditingPayment(null);
     } catch (err) {
+      const message = (err as any)?.message || 'Payment could not be saved. No changes were saved.';
+      setEditError(message);
       console.error(err);
     } finally {
+      editSavingRef.current = false;
       setSubmitting(false);
     }
   };
