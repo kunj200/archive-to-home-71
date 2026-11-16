@@ -497,13 +497,15 @@ export const SupplierMasterView: React.FC = () => {
 
     // Compute running balance
     let balance = 0;
-    return filtered.map((r) => {
+    const computed = filtered.map((r) => {
       balance = balance + r.debit - r.credit - r.discount;
       return {
         ...r,
         runningBalance: balance,
       };
     });
+    // Balances are computed oldest-first; display latest entry first.
+    return computed.reverse();
   }, [ledgerSupplier, purchases, supplierPayments, ledgerStartDate, ledgerEndDate]);
 
   // Export Ledger CSV

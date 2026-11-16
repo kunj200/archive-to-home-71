@@ -1,4 +1,5 @@
 // @ts-nocheck -- imported as-is from the original project (written for a looser TypeScript config)
+import { compareEntryDesc } from '../../utils/entrySort';
 import React, { useState } from 'react';
 import { useData } from '../../context/DataContext';
 import { formatINR, formatIndianNumber, formatDate, getTodayDate } from '../../utils/formatters';
@@ -373,7 +374,7 @@ export const AccountingView: React.FC = () => {
   });
 
   // Sort chronological descending
-  registerEntries.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+  registerEntries.sort(compareEntryDesc);
 
   // Filter based on book filter
   const displayedEntries = registerEntries.filter((item) => {

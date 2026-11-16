@@ -277,7 +277,8 @@ export const CustomerManagementView: React.FC = () => {
       };
     });
 
-    return computedRows;
+    // Balances are computed oldest-first; display latest entry first.
+    return computedRows.reverse();
   }, [ledgerCustomer, sales]);
 
   // Export Customer Ledger CSV
