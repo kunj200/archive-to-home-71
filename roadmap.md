@@ -90,3 +90,10 @@
 - [x] Prevent concurrent popup attempts, catch popup/session failures, and show a clear error instead of closing silently.
 - [x] Verify Google provider settings, callback domains, real desktop/mobile Google handoff, cancellation handling, and existing-session restoration without changing business records.
 - [x] Add 11 focused authentication tests and confirm the preview builds without changing users or application data.
+
+# Reliable invoice create/edit saves
+
+- [ ] Trace the captured failed-fetch request through the invoice form, atomic operation API, authentication, and backend function.
+- [ ] Fix the confirmed root cause and eliminate unnecessary save-time database requests without changing business calculations.
+- [ ] Preserve duplicate-submit protection, atomic all-or-nothing writes, and honest success/error states.
+- [ ] Test create, full edit, and payment-only update with marked temporary records; verify committed rows, no duplicates, cleanup, and unchanged genuine data.
