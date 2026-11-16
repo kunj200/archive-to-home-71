@@ -2368,7 +2368,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
         items: original.items ?? null,
         payments: original.payments ?? null,
       } });
-      batch.update(doc(db, 'sales', id), plan.sale);
+      batch.update(doc(db, 'sales', id), { ...plan.sale, saveRequestId, saveRequestFingerprint });
 
       for (const movement of plan.stockMovements) {
         const product = products.find((candidate) => candidate.id === movement.productId)!;
