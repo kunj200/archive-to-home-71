@@ -7,6 +7,7 @@ import { Sale, SaleItem } from '../../types';
 import { Button } from '@/components/ui/button';
 import { DEFAULT_SALES_GST_PERCENT, nextSalesInvoiceNumber } from '../../utils/salesInvoiceDefaults';
 import { hasSaleStockChanges, planSaleStockEdit } from '../../utils/saleEdit';
+import { createSaveRequestId } from '../../utils/saveRequest';
 import {
   Receipt,
   Plus,

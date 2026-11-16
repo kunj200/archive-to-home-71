@@ -25,10 +25,38 @@ type Op = { op: 'set' | 'update' | 'delete' | 'check'; col: string; id: string; 
 
 const clean = (v: unknown) => JSON.parse(JSON.stringify(v ?? {}));
 
+export class SaveConfirmationError extends Error {
+  constructor() {
+    super('The server did not confirm the request.');
+    this.name = 'SaveConfirmationError';
+  }
+}
+
+export const isSaveConfirmationError = (error: unknown) =>
+  error instanceof SaveConfirmationError || (error as any)?.name === 'SaveConfirmationError';
+
+const isNetworkFailure = (error: unknown) => {
+  const message = (error as any)?.message ?? String(error);
+  return error instanceof TypeError || /failed to fetch|networkerror|network request failed|load failed/i.test(message);
+};
+
+export function refreshCollections(cols: Iterable<string>) {
+  for (const col of cols) scheduleRefresh(col, 0);
+}
+
 async function apply(ops: Op[]) {
   if (!ops.length) return;
-  const { error } = await supabase.rpc('apply_doc_ops', { ops: clean(ops) });
-  if (error) throw new Error(error.message);
+  let result: { error: any };
+  try {
+    result = await supabase.rpc('apply_doc_ops', { ops: clean(ops) });
+  } catch (error) {
+    if (isNetworkFailure(error)) throw new SaveConfirmationError();
+    throw error;
+  }
+  if (result.error) {
+    if (isNetworkFailure(result.error)) throw new SaveConfirmationError();
+    throw new Error(result.error.message);
+  }
   const cols = new Set(ops.map((o) => o.col));
   // The write is already confirmed. Realtime triggers the prompt refresh; this slower
   // fallback is cancelled when that event arrives, preventing duplicate downloads.
