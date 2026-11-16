@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Purchase, Supplier, SupplierPayment } from '../types';
-import { planSupplierPaymentEdit } from './supplierPaymentEdit';
+import { planSupplierPaymentDelete, planSupplierPaymentEdit } from './supplierPaymentEdit';
 
 const NOW = '2026-11-16T16:00:00.000Z';
 const CREATED = '2026-11-01T08:00:00.000Z';
@@ -132,5 +132,95 @@ describe('supplier payment edit plan', () => {
   it('fails safely when the original embedded payment cannot be identified', () => {
     const missing: Purchase[] = [{ ...billOne, payments: [] }, billTwo];
     expect(() => plan(multiPayment, { date: '2026-11-11' }, missing)).toThrow('Original payment was not found');
+  });
+});
+
+function deletePlan(existing: SupplierPayment, bills = purchases, allPayments = [existing], currentSupplier = supplier) {
+  return planSupplierPaymentDelete({
+    existing,
+    reason: 'Incorrect test payment',
+    now: NOW,
+    deletedBy: 'tester',
+    supplier: currentSupplier,
+    purchases: bills,
+    supplierPayments: allPayments,
+  });
+}
+
+describe('supplier payment deletion plan', () => {
+  it('reverses every multi-bill allocation once and retains a dated deletion audit on the same ID', () => {
+    const result = deletePlan(multiPayment);
+    expect(result.payment).toMatchObject({
+      id: 'payment-1', amount: 500, createdAt: CREATED, updatedAt: NOW, status: 'REVERSED',
+    });
+    expect(result.payment.auditTrail).toHaveLength(1);
+    expect(result.payment.auditTrail?.[0]).toMatchObject({
+      action: 'DELETION', timestamp: NOW, previousAmount: 500, newAmount: 0,
+      previousMode: 'UPI', newMode: 'DELETED', previousDate: '2026-11-02',
+      previousReferenceNo: 'OLD-REF', reason: 'Incorrect test payment', editedBy: 'tester',
+    });
+    expect(result.purchases).toHaveLength(2);
+    expect(result.purchases[0]!.data).toMatchObject({ amountPaid: 0, balanceDue: 600, paymentStatus: 'CREDIT', payments: [] });
+    expect(result.purchases[1]!.data).toMatchObject({ amountPaid: 0, balanceDue: 400, paymentStatus: 'CREDIT', payments: [] });
+    expect(result.supplier).toMatchObject({ totalPaid: 0, balanceDue: 1000, advanceBalance: 0 });
+  });
+
+  it('reverses settlement discounts as well as the linked payment without touching another bill', () => {
+    const discounted: SupplierPayment = {
+      ...multiPayment,
+      amount: 180,
+      settlementDiscount: 20,
+      purchaseId: 'bill-1',
+    };
+    delete discounted.allocatedBills;
+    const discountedBills: Purchase[] = [
+      {
+        ...billOne,
+        amountPaid: 180,
+        balanceDue: 400,
+        settlementDiscountTotal: 20,
+        payments: [{ ...billOne.payments![0]!, amount: 180 }],
+        settlementDiscounts: [{
+          id: 'discount-1', supplierPaymentId: 'payment-1', date: '2026-11-02', amount: 20,
+          discountType: 'FIXED', stage: 'SETTLEMENT', reason: 'Settlement', createdAt: CREATED,
+        }],
+      },
+      { ...billTwo, amountPaid: 0, balanceDue: 400, paymentStatus: 'CREDIT', payments: [] },
+    ];
+    const result = deletePlan(discounted, discountedBills);
+    expect(result.purchases).toHaveLength(1);
+    expect(result.purchases[0]!.data).toMatchObject({
+      amountPaid: 0, settlementDiscountTotal: 0, balanceDue: 600,
+      paymentStatus: 'CREDIT', payments: [], settlementDiscounts: [],
+    });
+    expect(result.supplier).toMatchObject({ totalPaid: 0, totalDiscountsReceived: 0, balanceDue: 1000 });
+  });
+
+  it('deletes an on-account payment without writing any purchase bill', () => {
+    const onAccount: SupplierPayment = { ...multiPayment, amount: 100 };
+    delete onAccount.purchaseId;
+    delete onAccount.billNo;
+    delete onAccount.allocatedBills;
+    const directBills: Purchase[] = [billOne, { ...billTwo, amountPaid: 0, balanceDue: 400, paymentStatus: 'CREDIT', payments: [] }];
+    const result = deletePlan(onAccount, directBills);
+    expect(result.purchases).toEqual([]);
+    expect(result.supplier).toMatchObject({ totalPaid: 200, balanceDue: 800, advanceBalance: 0 });
+  });
+
+  it('deletes an advance without changing bill outstanding', () => {
+    const advance: SupplierPayment = { ...multiPayment, amount: 100, isAdvance: true };
+    delete advance.purchaseId;
+    delete advance.billNo;
+    delete advance.allocatedBills;
+    const advanceSupplier: Supplier = { ...supplier, totalPurchased: 0, totalPaid: 100, balanceDue: 0, advanceBalance: 100 };
+    const result = deletePlan(advance, [], [advance], advanceSupplier);
+    expect(result.purchases).toEqual([]);
+    expect(result.supplier).toMatchObject({ totalPaid: 0, balanceDue: 0, advanceBalance: 0 });
+  });
+
+  it('blocks repeated deletion or deletion when the original bill entry cannot be identified', () => {
+    expect(() => deletePlan({ ...multiPayment, status: 'REVERSED' })).toThrow('already been deleted or reversed');
+    const missing: Purchase[] = [{ ...billOne, payments: [] }, billTwo];
+    expect(() => deletePlan(multiPayment, missing)).toThrow('Original payment was not found');
   });
 });
