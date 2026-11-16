@@ -16,3 +16,14 @@ export function compareEntryDesc(a: Entry, b: Entry): number {
 }
 
 export const compareEntryAsc = (a: Entry, b: Entry) => compareEntryDesc(b, a);
+
+// Invoice edits may change their entry date or updatedAt, but never their original
+// creation time or list position. Legacy rows without createdAt fall back to entry date.
+export function compareInvoiceEntryDesc(a: Entry, b: Entry): number {
+  const aCreated = time(a.createdAt);
+  const bCreated = time(b.createdAt);
+  if (aCreated || bCreated) {
+    return bCreated - aCreated || String(b.id ?? '').localeCompare(String(a.id ?? ''));
+  }
+  return time(b.date) - time(a.date) || String(b.id ?? '').localeCompare(String(a.id ?? ''));
+}

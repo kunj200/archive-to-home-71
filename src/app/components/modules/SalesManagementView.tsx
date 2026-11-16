@@ -1,6 +1,6 @@
 // @ts-nocheck -- imported as-is from the original project (written for a looser TypeScript config)
-import { compareEntryDesc } from '../../utils/entrySort';
-import React, { useMemo, useState } from 'react';
+import { compareInvoiceEntryDesc } from '../../utils/entrySort';
+import React, { useMemo, useRef, useState } from 'react';
 import { useData } from '../../context/DataContext';
 import { formatINR, formatIndianNumber, formatDate, getTodayDate } from '../../utils/formatters';
 import { Sale, SaleItem } from '../../types';
@@ -38,7 +38,9 @@ export const SalesManagementView: React.FC = () => {
   const [showEditReasonModal, setShowEditReasonModal] = useState(false);
   const [editReason, setEditReason] = useState('');
   const [formError, setFormError] = useState('');
+  const [saveSuccess, setSaveSuccess] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const savingRef = useRef(false);
 
   // Form State
   const [customerId, setCustomerId] = useState('');
@@ -113,10 +115,12 @@ export const SalesManagementView: React.FC = () => {
 
   const handleOpenAdd = () => {
     resetForm();
+    setSaveSuccess('');
     setShowAddModal(true);
   };
 
   const handleOpenEdit = (sale: Sale) => {
+    setSaveSuccess('');
     setEditingInvoice(sale);
     setCustomerId(sale.customerId || '');
     setCustomerName(sale.customerName);
@@ -312,7 +316,7 @@ export const SalesManagementView: React.FC = () => {
         (s.customerPhone && s.customerPhone.includes(q))
       );
     })
-    .sort(compareEntryDesc);
+    .sort(compareInvoiceEntryDesc);
 
   const totalSalesRevenue = sales.reduce((sum, s) => sum + (s.totalAmount || 0), 0);
   const totalOutstanding = sales.reduce((sum, s) => sum + (s.balanceDue || 0), 0);

@@ -11,8 +11,6 @@ import {
   deleteDoc,
   writeBatch,
   increment,
-  getDoc,
-  getDocs,
 } from '../lib/docstore';
 import { db, handleFirestoreError, OperationType } from '../lib/docstore';
 import { useAuth } from './AuthContext';
@@ -2317,20 +2315,13 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (!user) throw new Error('User not authenticated');
 
     try {
-      // Validate against fresh records, not a possibly stale realtime snapshot.
-      const originalSnapshot = await getDoc(doc(db, 'sales', id));
-      if (!originalSnapshot.exists()) throw new Error('Invoice unavailable. Refresh before editing.');
-      const original = originalSnapshot.data() as Sale;
+      // The live snapshot avoids separate pre-save downloads. Exact preconditions below make
+      // the single RPC fail safely if another session changed the invoice, stock or balances.
+      const original = sales.find((sale) => sale.id === id);
+      if (!original) throw new Error('Invoice unavailable. Refresh before editing.');
       const draft = { ...original, ...data };
-      const stockChanged = hasSaleStockChanges(original, draft);
-      // Payment/detail-only edits never read, validate or write finished stock.
-      const [productSnapshot, ledgerSnapshot] = await Promise.all(stockChanged
-        ? [getDocs(query(collection(db, 'products'))), getDocs(query(collection(db, 'stock_ledger')))]
-        : [Promise.resolve(null), Promise.resolve(null)]);
-      const currentProducts = productSnapshot?.docs.map((snapshot) => snapshot.data() as Product) || [];
-      const currentLedger = ledgerSnapshot?.docs.map((snapshot) => snapshot.data() as StockLedger) || [];
       const now = new Date().toISOString();
-      const plan = planSaleEdit(original, draft, currentProducts, currentLedger, customers, reason, now);
+      const plan = planSaleEdit(original, draft, products, stockLedger, customers, reason, now);
       const batch = writeBatch(db);
       batch.check(doc(db, 'sales', id), { equals: {
         updatedAt: original.updatedAt ?? null,
@@ -2343,7 +2334,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       batch.update(doc(db, 'sales', id), plan.sale);
 
       for (const movement of plan.stockMovements) {
-        const product = currentProducts.find((candidate) => candidate.id === movement.productId)!;
+        const product = products.find((candidate) => candidate.id === movement.productId)!;
         batch.check(doc(db, 'products', movement.productId), { equals: { currentStock: product.currentStock } });
         batch.update(doc(db, 'products', movement.productId), {
           currentStock: increment(movement.stockDelta),
