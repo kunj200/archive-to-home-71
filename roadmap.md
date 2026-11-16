@@ -97,3 +97,10 @@
 - [x] Fix the confirmed root cause and eliminate unnecessary save-time database requests without changing business calculations.
 - [x] Preserve duplicate-submit protection, atomic all-or-nothing writes, and honest success/error states.
 - [x] Test create, full edit, and payment-only update with marked temporary records; verify committed rows, no duplicates, cleanup, and unchanged genuine data.
+
+# Supplier payment editing
+
+- [ ] Edit the original supplier payment ID, including date, amount, mode, reference, linked bill and notes.
+- [ ] Atomically reverse old bill allocations, apply revised links, and recalculate supplier and bill balances without duplicate entries.
+- [ ] Add Edit to payment rows in both the payment register and supplier account statement while preserving the existing UI.
+- [ ] Run focused tests and a temporary-record browser workflow; clean up only test data and verify genuine records unchanged.
