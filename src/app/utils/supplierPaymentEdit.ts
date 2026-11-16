@@ -12,12 +12,12 @@ export interface SupplierPaymentEditValues {
   amount: number;
   paymentMode: PaymentMethod;
   date: string;
-  referenceNo?: string;
-  notes?: string;
-  settlementDiscount?: number;
-  settlementReason?: string;
-  purchaseId?: string | null;
-  preserveExistingAllocations?: boolean;
+  referenceNo?: string | undefined;
+  notes?: string | undefined;
+  settlementDiscount?: number | undefined;
+  settlementReason?: string | undefined;
+  purchaseId?: string | null | undefined;
+  preserveExistingAllocations?: boolean | undefined;
 }
 
 export interface SupplierPaymentEditPlan {
@@ -26,12 +26,7 @@ export interface SupplierPaymentEditPlan {
   purchases: Array<{ id: string; data: Partial<Purchase> }>;
 }
 
-interface Allocation {
-  purchaseId: string;
-  billNo?: string;
-  allocatedAmount: number;
-  settlementDiscount?: number;
-}
+type Allocation = NonNullable<SupplierPayment['allocatedBills']>[number];
 
 const money = (value: number) => Math.round((value + Number.EPSILON) * 100) / 100;
 const sameMoney = (a: number, b: number) => Math.abs(a - b) < 0.005;
@@ -121,7 +116,7 @@ export function planSupplierPaymentEdit(args: {
     : existing.purchaseId
       ? [{
           purchaseId: existing.purchaseId,
-          billNo: existing.billNo,
+          ...(existing.billNo ? { billNo: existing.billNo } : {}),
           allocatedAmount: oldAmount,
           settlementDiscount: oldDiscount,
         }]
@@ -169,7 +164,8 @@ export function planSupplierPaymentEdit(args: {
       if (index < 0) {
         throw new Error(`Original payment was not found in bill ${purchase.billNo || purchase.id}. No changes were saved.`);
       }
-      const [entry] = purchase.payments!.splice(index, 1);
+      const entry = purchase.payments![index]!;
+      purchase.payments!.splice(index, 1);
       const list = removedPayments.get(purchase.id) || [];
       list.push(entry);
       removedPayments.set(purchase.id, list);
@@ -180,7 +176,8 @@ export function planSupplierPaymentEdit(args: {
       if (index < 0) {
         throw new Error(`Original settlement discount was not found in bill ${purchase.billNo || purchase.id}. No changes were saved.`);
       }
-      const [entry] = purchase.settlementDiscounts!.splice(index, 1);
+      const entry = purchase.settlementDiscounts![index]!;
+      purchase.settlementDiscounts!.splice(index, 1);
       const list = removedDiscounts.get(purchase.id) || [];
       list.push(entry);
       removedDiscounts.set(purchase.id, list);
@@ -190,17 +187,20 @@ export function planSupplierPaymentEdit(args: {
 
   let newAllocations: Allocation[] = [];
   if (preserve) {
-    newAllocations = oldAllocations.map((allocation, index) => ({
-      ...allocation,
-      allocatedAmount: oldAllocations.length === 1 ? newAmount : allocation.allocatedAmount,
-      settlementDiscount: oldAllocations.length === 1 ? newDiscount : allocation.settlementDiscount || 0,
-      billNo: purchases.find((purchase) => purchase.id === allocation.purchaseId)?.billNo || allocation.billNo,
-    }));
+    newAllocations = oldAllocations.map((allocation) => {
+      const resolvedBillNo = purchases.find((purchase) => purchase.id === allocation.purchaseId)?.billNo || allocation.billNo;
+      return {
+        ...allocation,
+        allocatedAmount: oldAllocations.length === 1 ? newAmount : allocation.allocatedAmount,
+        settlementDiscount: oldAllocations.length === 1 ? newDiscount : allocation.settlementDiscount || 0,
+        ...(resolvedBillNo ? { billNo: resolvedBillNo } : {}),
+      };
+    });
   } else if (updatedData.purchaseId) {
     const target = purchases.find((purchase) => purchase.id === updatedData.purchaseId)!;
     newAllocations = [{
       purchaseId: target.id,
-      billNo: target.billNo,
+      ...(target.billNo ? { billNo: target.billNo } : {}),
       allocatedAmount: newAmount,
       settlementDiscount: newDiscount,
     }];
@@ -242,6 +242,7 @@ export function planSupplierPaymentEdit(args: {
     }
   }
 
+  const newPrimaryPurchaseId = preserve ? existing.purchaseId : updatedData.purchaseId || undefined;
   const auditEntry: SupplierPaymentAudit = {
     action: 'CORRECTION',
     timestamp: now,
@@ -253,12 +254,12 @@ export function planSupplierPaymentEdit(args: {
     newDate: updatedData.date,
     previousReferenceNo: existing.referenceNo || '',
     newReferenceNo: updatedData.referenceNo || '',
-    previousPurchaseId: existing.purchaseId,
-    newPurchaseId: preserve ? existing.purchaseId : updatedData.purchaseId || undefined,
+    ...(existing.purchaseId ? { previousPurchaseId: existing.purchaseId } : {}),
+    ...(newPrimaryPurchaseId ? { newPurchaseId: newPrimaryPurchaseId } : {}),
     previousNotes: existing.notes || '',
     newNotes: updatedData.notes || '',
     reason: args.correctionReason.trim() || 'Payment details corrected',
-    editedBy: args.editedBy,
+    editedBy: args.editedBy || 'unknown',
   };
 
   const payment: SupplierPayment = {
@@ -269,23 +270,24 @@ export function planSupplierPaymentEdit(args: {
     paymentMode: updatedData.paymentMode,
     referenceNo: updatedData.referenceNo || '',
     notes: updatedData.notes || '',
-    purchaseId: preserve ? existing.purchaseId : updatedData.purchaseId || undefined,
-    billNo: preserve
-      ? existing.billNo
-      : updatedData.purchaseId
-        ? purchases.find((purchase) => purchase.id === updatedData.purchaseId)?.billNo
-        : undefined,
-    allocatedBills: preserve
-      ? existing.allocatedBills
-        ? newAllocations
-        : undefined
-      : undefined,
-    isAdvance: preserve ? existing.isAdvance : updatedData.purchaseId ? false : Boolean(existing.isAdvance),
+    isAdvance: preserve ? Boolean(existing.isAdvance) : updatedData.purchaseId ? false : Boolean(existing.isAdvance),
     status: 'CORRECTED',
     createdAt: existing.createdAt,
     updatedAt: now,
     auditTrail: [...(existing.auditTrail || []), auditEntry],
   };
+  delete payment.purchaseId;
+  delete payment.billNo;
+  delete payment.allocatedBills;
+  if (preserve) {
+    if (existing.purchaseId) payment.purchaseId = existing.purchaseId;
+    if (existing.billNo) payment.billNo = existing.billNo;
+    if (existing.allocatedBills) payment.allocatedBills = newAllocations;
+  } else if (updatedData.purchaseId) {
+    payment.purchaseId = updatedData.purchaseId;
+    const targetBillNo = purchases.find((purchase) => purchase.id === updatedData.purchaseId)?.billNo;
+    if (targetBillNo) payment.billNo = targetBillNo;
+  }
 
   // Recalculate the supplier from the revised bills and active payments. Embedded
   // bill payments are counted through amountPaid, never a second time as ledger payments.
