@@ -2281,6 +2281,10 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     };
 
     try {
+      const existingRequest = sales.find((sale) => sale.id === saleId);
+      if (existingRequest?.saveRequestId === saveRequestId && existingRequest?.saveRequestFingerprint === saveRequestFingerprint) {
+        return saleId;
+      }
       const duplicateInvoice = sales.find((sale) => sale.id !== saleId && sale.invoiceNo.trim().toUpperCase() === data.invoiceNo.trim().toUpperCase());
       if (duplicateInvoice) throw new Error(`Invoice number ${data.invoiceNo} already exists. Refresh before saving.`);
       const batch = writeBatch(db);
