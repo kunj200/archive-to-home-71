@@ -85,7 +85,9 @@ describe('SalesManagementView sweet box product name display', () => {
 
   it('shows the saved product name when editing an existing invoice', () => {
     render(<SalesManagementView />);
-    fireEvent.click(screen.getAllByRole('button', { name: 'Edit' })[0]);
+    const editButtons = screen.getAllByRole('button', { name: 'Edit' });
+    expect(editButtons.length).toBe(1);
+    fireEvent.click(editButtons[0] as HTMLElement);
 
     const select = productSelect();
     expect(select.value).toBe('box-2');
