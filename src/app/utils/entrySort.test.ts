@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { compareEntryDesc } from './entrySort';
+import { compareEntryDesc, compareInvoiceEntryDesc } from './entrySort';
 
 describe('compareEntryDesc', () => {
   it('puts the latest entry date first, ignoring invoice number and updatedAt', () => {
