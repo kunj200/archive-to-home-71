@@ -76,9 +76,10 @@ const listeners = new Map<string, Set<Listener>>();
 const pending = new Map<string, Promise<void>>();
 let channel: ReturnType<typeof supabase.channel> | null = null;
 const timers = new Map<string, ReturnType<typeof setTimeout>>();
+const fallbackTimers = new Set<string>();
 const refreshAgain = new Set<string>();
 
-function scheduleRefresh(col: string, delay = 300) {
+function scheduleRefresh(col: string, delay = 300, isFallback = false) {
   const set = listeners.get(col);
   if (!set || !set.size || timers.has(col)) return;
   if (pending.has(col)) {
@@ -87,8 +88,10 @@ function scheduleRefresh(col: string, delay = 300) {
   }
   timers.set(col, setTimeout(() => {
     timers.delete(col);
+    fallbackTimers.delete(col);
     void refresh(col);
   }, delay));
+  if (isFallback) fallbackTimers.add(col);
 }
 
 async function fetchAll(col: string) {
@@ -140,7 +143,14 @@ function ensureChannel() {
     .on('postgres_changes', { event: '*', schema: 'public', table: 'app_documents' }, (payload: any) => {
       const col = payload.new?.collection ?? payload.old?.collection;
       const cols = col ? [col] : [...listeners.keys()];
-      cols.forEach((c) => scheduleRefresh(c));
+      cols.forEach((c) => {
+        // A confirmed realtime event cancels this write's slower no-realtime fallback.
+        if (fallbackTimers.delete(c)) {
+          clearTimeout(timers.get(c));
+          timers.delete(c);
+        }
+        scheduleRefresh(c);
+      });
     })
     .subscribe();
 }

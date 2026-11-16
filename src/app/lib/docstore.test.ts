@@ -69,5 +69,14 @@ describe('docstore edit-save refresh coordination', () => {
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(mocks.from).toHaveBeenCalledTimes(1);
     unsubscribe();
+
+    const fallbackNext = vi.fn();
+    const fallbackUnsubscribe = onSnapshot(query(collection(db, 'sales')), fallbackNext);
+    await vi.waitFor(() => expect(fallbackNext).toHaveBeenCalledTimes(1));
+    mocks.from.mockClear();
+    await writeBatch(db).update(doc(db, 'sales', 'sale-1'), { notes: 'fallback' }).commit();
+    await new Promise((resolve) => setTimeout(resolve, 1250));
+    await vi.waitFor(() => expect(mocks.from).toHaveBeenCalledTimes(1));
+    fallbackUnsubscribe();
   });
 });
