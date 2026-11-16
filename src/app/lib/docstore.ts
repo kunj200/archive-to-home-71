@@ -30,9 +30,9 @@ async function apply(ops: Op[]) {
   const { error } = await supabase.rpc('apply_doc_ops', { ops: clean(ops) });
   if (error) throw new Error(error.message);
   const cols = new Set(ops.map((o) => o.col));
-  // The write is already confirmed. Coalesce this refresh with the realtime event instead
-  // of downloading every affected collection twice while the edit form is closing.
-  cols.forEach((c) => scheduleRefresh(c));
+  // The write is already confirmed. Realtime triggers the prompt refresh; this slower
+  // fallback is cancelled when that event arrives, preventing duplicate downloads.
+  cols.forEach((c) => scheduleRefresh(c, 1200, true));
 }
 
 export const setDoc = (ref: DocRef, data: object) => apply([{ op: 'set', col: ref.col, id: ref.id, data }]);
