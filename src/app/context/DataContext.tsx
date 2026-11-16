@@ -2415,6 +2415,12 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       await batch.commit();
     } catch (err) {
+      const message = (err as any)?.message ?? String(err);
+      if ((isSaveConfirmationError(err) || message.includes('changed in another session')) &&
+          await confirmSaleRequest(id, saveRequestId, saveRequestFingerprint, ['sales', 'products', 'stock_ledger', 'customers'])) {
+        return;
+      }
+      if (isSaveConfirmationError(err)) handleFirestoreError(unconfirmedSaleError(), OperationType.UPDATE, `sales/${id}`);
       handleFirestoreError(err, OperationType.UPDATE, `sales/${id}`);
       throw err;
     }
