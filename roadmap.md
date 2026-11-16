@@ -100,7 +100,7 @@
 
 # Supplier payment editing
 
-- [ ] Edit the original supplier payment ID, including date, amount, mode, reference, linked bill and notes.
-- [ ] Atomically reverse old bill allocations, apply revised links, and recalculate supplier and bill balances without duplicate entries.
-- [ ] Add Edit to payment rows in both the payment register and supplier account statement while preserving the existing UI.
-- [ ] Run focused tests and a temporary-record browser workflow; clean up only test data and verify genuine records unchanged.
+- [x] Edit the original supplier payment ID, including date, amount, mode, reference, linked bill and notes.
+- [x] Atomically reverse old bill allocations, apply revised links, and recalculate supplier and bill balances without duplicate entries.
+- [x] Add Edit to payment rows in both the payment register and supplier account statement while preserving the existing UI.
+- [x] Run focused tests and a temporary-record browser workflow; clean up only test data and verify genuine records unchanged.
