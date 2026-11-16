@@ -32,12 +32,23 @@ const money = (value: number) => Math.round((value + Number.EPSILON) * 100) / 10
 const sameMoney = (a: number, b: number) => Math.abs(a - b) < 0.005;
 const payableOf = (purchase: Purchase) => purchase.finalPayable ?? purchase.totalAmount ?? 0;
 
+function paidTotalOf(purchase: Purchase) {
+  // Embedded entries are the actual bill ledger. Cached amountPaid can be stale
+  // after legacy edits/deletions, so it is only a fallback for older bills.
+  return money(Array.isArray(purchase.payments)
+    ? purchase.payments.reduce((sum, entry) => sum + (Number(entry.amount) || 0), 0)
+    : purchase.amountPaid || 0);
+}
+
+function discountTotalOf(purchase: Purchase) {
+  return money(Array.isArray(purchase.settlementDiscounts)
+    ? purchase.settlementDiscounts.reduce((sum, entry) => sum + (Number(entry.amount) || 0), 0)
+    : purchase.settlementDiscountTotal || 0);
+}
+
 function recalculateBill(purchase: Purchase): Partial<Purchase> {
-  const amountPaid = money(purchase.amountPaid || 0);
-  const settlementDiscountTotal = money(purchase.settlementDiscountTotal || 0);
-  if (amountPaid < 0 || settlementDiscountTotal < 0) {
-    throw new Error(`Bill ${purchase.billNo || purchase.id} has inconsistent payment totals.`);
-  }
+  const amountPaid = paidTotalOf(purchase);
+  const settlementDiscountTotal = discountTotalOf(purchase);
   const balanceDue = money(Math.max(0, payableOf(purchase) - amountPaid - settlementDiscountTotal));
   return {
     amountPaid,
@@ -169,7 +180,6 @@ export function planSupplierPaymentEdit(args: {
       const list = removedPayments.get(purchase.id) || [];
       list.push(entry);
       removedPayments.set(purchase.id, list);
-      purchase.amountPaid = money((purchase.amountPaid || 0) - allocation.allocatedAmount);
     }
     if ((allocation.settlementDiscount || 0) > 0) {
       const index = matchingDiscountIndex(purchase, existing, allocation.settlementDiscount!);
@@ -181,7 +191,6 @@ export function planSupplierPaymentEdit(args: {
       const list = removedDiscounts.get(purchase.id) || [];
       list.push(entry);
       removedDiscounts.set(purchase.id, list);
-      purchase.settlementDiscountTotal = money((purchase.settlementDiscountTotal || 0) - allocation.settlementDiscount!);
     }
   }
 
@@ -222,7 +231,6 @@ export function planSupplierPaymentEdit(args: {
         createdAt: reusable?.createdAt || existing.createdAt || now,
       };
       purchase.payments = [...(purchase.payments || []), entry];
-      purchase.amountPaid = money((purchase.amountPaid || 0) + allocation.allocatedAmount);
     }
     if ((allocation.settlementDiscount || 0) > 0) {
       const reusable = removedDiscounts.get(purchase.id)?.shift();
@@ -238,7 +246,6 @@ export function planSupplierPaymentEdit(args: {
         createdAt: reusable?.createdAt || existing.createdAt || now,
       };
       purchase.settlementDiscounts = [...(purchase.settlementDiscounts || []), entry];
-      purchase.settlementDiscountTotal = money((purchase.settlementDiscountTotal || 0) + allocation.settlementDiscount!);
     }
   }
 
@@ -294,8 +301,8 @@ export function planSupplierPaymentEdit(args: {
   const revisedPurchases = purchases.map((purchase) => working.get(purchase.id) || purchase);
   const supplierBills = revisedPurchases.filter((purchase) => belongsToSupplier(purchase, supplier));
   const billPayable = money(supplierBills.reduce((sum, purchase) => sum + payableOf(purchase), 0));
-  const billPaid = money(supplierBills.reduce((sum, purchase) => sum + (purchase.amountPaid || 0), 0));
-  const billDiscounts = money(supplierBills.reduce((sum, purchase) => sum + (purchase.settlementDiscountTotal || 0), 0));
+  const billPaid = money(supplierBills.reduce((sum, purchase) => sum + paidTotalOf(purchase), 0));
+  const billDiscounts = money(supplierBills.reduce((sum, purchase) => sum + discountTotalOf(purchase), 0));
   const revisedPayments = supplierPayments.map((candidate) => candidate.id === existing.id ? payment : candidate);
   let generalPaid = 0;
   let generalDiscounts = 0;
@@ -399,7 +406,6 @@ export function planSupplierPaymentDelete(args: {
         throw new Error(`Original payment was not found in bill ${purchase.billNo || purchase.id}. No changes were saved.`);
       }
       purchase.payments!.splice(index, 1);
-      purchase.amountPaid = money((purchase.amountPaid || 0) - allocation.allocatedAmount);
     }
     if ((allocation.settlementDiscount || 0) > 0) {
       const index = matchingDiscountIndex(purchase, existing, allocation.settlementDiscount!);
@@ -407,7 +413,6 @@ export function planSupplierPaymentDelete(args: {
         throw new Error(`Original settlement discount was not found in bill ${purchase.billNo || purchase.id}. No changes were saved.`);
       }
       purchase.settlementDiscounts!.splice(index, 1);
-      purchase.settlementDiscountTotal = money((purchase.settlementDiscountTotal || 0) - allocation.settlementDiscount!);
     }
   }
 
@@ -436,8 +441,8 @@ export function planSupplierPaymentDelete(args: {
   const revisedPurchases = purchases.map((purchase) => working.get(purchase.id) || purchase);
   const supplierBills = revisedPurchases.filter((purchase) => belongsToSupplier(purchase, supplier));
   const billPayable = money(supplierBills.reduce((sum, purchase) => sum + payableOf(purchase), 0));
-  const billPaid = money(supplierBills.reduce((sum, purchase) => sum + (purchase.amountPaid || 0), 0));
-  const billDiscounts = money(supplierBills.reduce((sum, purchase) => sum + (purchase.settlementDiscountTotal || 0), 0));
+  const billPaid = money(supplierBills.reduce((sum, purchase) => sum + paidTotalOf(purchase), 0));
+  const billDiscounts = money(supplierBills.reduce((sum, purchase) => sum + discountTotalOf(purchase), 0));
   const remainingPayments = supplierPayments.filter((candidate) => candidate.id !== existing.id);
   let generalPaid = 0;
   let generalDiscounts = 0;
