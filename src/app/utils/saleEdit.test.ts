@@ -42,6 +42,7 @@ describe('sales invoice edit planning', () => {
     const plan = edit({ ...original, date: '2026-11-02', notes: 'Corrected dispatch' }, products, saleLedger(original), 'Wrong date');
     expect(plan.sale.id).toBe('sale-1');
     expect(plan.sale.invoiceNo).toBe('KP-02');
+    expect(plan.sale.createdAt).toBe(original.createdAt);
     expect(plan.sale.payments).toEqual(original.payments);
     expect(plan.sale.editHistory?.at(-1)).toMatchObject({ reason: 'Wrong date', editedAt: '2026-11-15T10:00:00.000Z' });
     expect(plan.sale.editHistory?.at(-1)?.changes).toEqual([
