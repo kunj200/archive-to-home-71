@@ -1,6 +1,6 @@
 // @ts-nocheck -- imported as-is from the original project (written for a looser TypeScript config)
-import { compareEntryDesc } from '../../utils/entrySort';
-import React, { useMemo, useState } from 'react';
+import { compareInvoiceEntryDesc } from '../../utils/entrySort';
+import React, { useMemo, useRef, useState } from 'react';
 import { useData } from '../../context/DataContext';
 import { formatINR, formatIndianNumber, formatDate, getTodayDate } from '../../utils/formatters';
 import { Sale, SaleItem } from '../../types';
@@ -38,7 +38,9 @@ export const SalesManagementView: React.FC = () => {
   const [showEditReasonModal, setShowEditReasonModal] = useState(false);
   const [editReason, setEditReason] = useState('');
   const [formError, setFormError] = useState('');
+  const [saveSuccess, setSaveSuccess] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const savingRef = useRef(false);
 
   // Form State
   const [customerId, setCustomerId] = useState('');
@@ -113,10 +115,12 @@ export const SalesManagementView: React.FC = () => {
 
   const handleOpenAdd = () => {
     resetForm();
+    setSaveSuccess('');
     setShowAddModal(true);
   };
 
   const handleOpenEdit = (sale: Sale) => {
+    setSaveSuccess('');
     setEditingInvoice(sale);
     setCustomerId(sale.customerId || '');
     setCustomerName(sale.customerName);
@@ -269,27 +273,35 @@ export const SalesManagementView: React.FC = () => {
       return;
     }
 
+    if (savingRef.current) return;
+    savingRef.current = true;
     setSubmitting(true);
     setFormError('');
+    setSaveSuccess('');
     try {
       await recordSale(invoicePayload() as any);
+      setSaveSuccess(`Invoice ${invoiceNo.trim()} saved successfully.`);
       setShowAddModal(false);
       resetForm();
     } catch (err: any) {
       console.error(err);
       setFormError(err?.message || 'Could not save this invoice. No changes were saved.');
     } finally {
+      savingRef.current = false;
       setSubmitting(false);
     }
   };
 
   const handleConfirmEdit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!editingInvoice || !editReason.trim()) return;
+    if (!editingInvoice || !editReason.trim() || savingRef.current) return;
+    savingRef.current = true;
     setSubmitting(true);
     setFormError('');
+    setSaveSuccess('');
     try {
       await updateSale(editingInvoice.id, invoicePayload(), editReason);
+      setSaveSuccess(`Invoice ${editingInvoice.invoiceNo} updated successfully.`);
       setShowEditReasonModal(false);
       setShowAddModal(false);
       resetForm();
@@ -298,6 +310,7 @@ export const SalesManagementView: React.FC = () => {
       setFormError(err?.message || 'Could not edit this invoice. No changes were saved.');
       setShowEditReasonModal(false);
     } finally {
+      savingRef.current = false;
       setSubmitting(false);
     }
   };
@@ -312,7 +325,7 @@ export const SalesManagementView: React.FC = () => {
         (s.customerPhone && s.customerPhone.includes(q))
       );
     })
-    .sort(compareEntryDesc);
+    .sort(compareInvoiceEntryDesc);
 
   const totalSalesRevenue = sales.reduce((sum, s) => sum + (s.totalAmount || 0), 0);
   const totalOutstanding = sales.reduce((sum, s) => sum + (s.balanceDue || 0), 0);
@@ -334,6 +347,12 @@ export const SalesManagementView: React.FC = () => {
 
   return (
     <div className="space-y-6 pb-20 lg:pb-8">
+      {saveSuccess && (
+        <div role="status" className="flex items-center gap-2 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-bold text-emerald-800">
+          <CheckCircle2 className="h-5 w-5 shrink-0" />
+          <span>{saveSuccess}</span>
+        </div>
+      )}
       {/* Top Banner */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
@@ -1025,8 +1044,9 @@ export const SalesManagementView: React.FC = () => {
               <div className="flex gap-3 pt-3">
                 <button
                   type="button"
+                  disabled={submitting}
                   onClick={() => setShowAddModal(false)}
-                  className="flex-1 py-3 rounded-xl border border-slate-300 text-slate-700 font-bold text-xs hover:bg-slate-50 cursor-pointer"
+                  className="flex-1 py-3 rounded-xl border border-slate-300 text-slate-700 font-bold text-xs hover:bg-slate-50 cursor-pointer disabled:opacity-50"
                 >
                   Cancel / रद्द करें
                 </button>

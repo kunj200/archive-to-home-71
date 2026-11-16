@@ -30,7 +30,9 @@ async function apply(ops: Op[]) {
   const { error } = await supabase.rpc('apply_doc_ops', { ops: clean(ops) });
   if (error) throw new Error(error.message);
   const cols = new Set(ops.map((o) => o.col));
-  cols.forEach((c) => void refresh(c));
+  // The write is already confirmed. Realtime triggers the prompt refresh; this slower
+  // fallback is cancelled when that event arrives, preventing duplicate downloads.
+  cols.forEach((c) => scheduleRefresh(c, 1200, true));
 }
 
 export const setDoc = (ref: DocRef, data: object) => apply([{ op: 'set', col: ref.col, id: ref.id, data }]);
@@ -74,6 +76,23 @@ const listeners = new Map<string, Set<Listener>>();
 const pending = new Map<string, Promise<void>>();
 let channel: ReturnType<typeof supabase.channel> | null = null;
 const timers = new Map<string, ReturnType<typeof setTimeout>>();
+const fallbackTimers = new Set<string>();
+const refreshAgain = new Set<string>();
+
+function scheduleRefresh(col: string, delay = 300, isFallback = false) {
+  const set = listeners.get(col);
+  if (!set || !set.size || timers.has(col)) return;
+  if (pending.has(col)) {
+    refreshAgain.add(col);
+    return;
+  }
+  timers.set(col, setTimeout(() => {
+    timers.delete(col);
+    fallbackTimers.delete(col);
+    void refresh(col);
+  }, delay));
+  if (isFallback) fallbackTimers.add(col);
+}
 
 async function fetchAll(col: string) {
   const rows: { id: string; data: any }[] = [];
@@ -109,7 +128,10 @@ function refresh(col: string): Promise<void> {
       listeners.get(col)?.forEach((l) => l.next(snap));
     })
     .catch((e) => listeners.get(col)?.forEach((l) => l.error?.(e)))
-    .finally(() => pending.delete(col));
+    .finally(() => {
+      pending.delete(col);
+      if (refreshAgain.delete(col)) scheduleRefresh(col, 0);
+    });
   pending.set(col, p);
   return p;
 }
@@ -122,8 +144,12 @@ function ensureChannel() {
       const col = payload.new?.collection ?? payload.old?.collection;
       const cols = col ? [col] : [...listeners.keys()];
       cols.forEach((c) => {
-        clearTimeout(timers.get(c));
-        timers.set(c, setTimeout(() => void refresh(c), 300));
+        // A confirmed realtime event cancels this write's slower no-realtime fallback.
+        if (fallbackTimers.delete(c)) {
+          clearTimeout(timers.get(c));
+          timers.delete(c);
+        }
+        scheduleRefresh(c);
       });
     })
     .subscribe();

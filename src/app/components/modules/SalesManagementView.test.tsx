@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import React from 'react';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SalesManagementView } from './SalesManagementView';
 
@@ -106,5 +106,52 @@ describe('SalesManagementView sweet box product name display', () => {
     expect(select.selectedOptions[0]?.textContent).toContain('2 KG Sweet Box');
     expect(screen.getAllByDisplayValue('32').length).toBeGreaterThan(0);
     expect(screen.getAllByText('₹16,000').length).toBeGreaterThan(0);
+  });
+});
+
+describe('SalesManagementView edit saving', () => {
+  beforeEach(() => {
+    recordSale.mockReset();
+    updateSale.mockReset();
+    mockData();
+  });
+
+  afterEach(cleanup);
+
+  function openReasonDialog() {
+    render(<SalesManagementView />);
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    fireEvent.click(screen.getByRole('button', { name: /Continue to Edit Reason/ }));
+    fireEvent.change(screen.getByPlaceholderText(/Example: Customer name/), { target: { value: 'Focused save test' } });
+  }
+
+  it('accepts only one click, shows Saving only while pending, then confirms success', async () => {
+    let finish!: () => void;
+    updateSale.mockImplementation(() => new Promise<void>((resolve) => { finish = resolve; }));
+    openReasonDialog();
+
+    const confirm = screen.getByRole('button', { name: 'Confirm & Save Edit' });
+    fireEvent.click(confirm);
+    fireEvent.click(confirm);
+    expect(updateSale).toHaveBeenCalledTimes(1);
+    const savingButtons = screen.getAllByRole('button', { name: 'Saving...' });
+    expect(savingButtons).toHaveLength(2);
+    savingButtons.forEach((button) => expect(button).toBeDisabled());
+
+    finish();
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Invoice KP-01 updated successfully.'));
+    expect(screen.queryByRole('button', { name: 'Saving...' })).not.toBeInTheDocument();
+  });
+
+  it('shows the failure and retains entered invoice details without getting stuck', async () => {
+    updateSale.mockRejectedValue(new Error('Network unavailable; no changes were saved.'));
+    openReasonDialog();
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm & Save Edit' }));
+
+    await waitFor(() => expect(screen.getByText('Network unavailable; no changes were saved.')).toBeInTheDocument());
+    expect(screen.queryByRole('button', { name: 'Saving...' })).not.toBeInTheDocument();
+    expect(screen.getAllByDisplayValue('Balaji Misthan Bhandar').length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByRole('button', { name: /Continue to Edit Reason/ }));
+    expect(screen.getByDisplayValue('Focused save test')).toBeInTheDocument();
   });
 });

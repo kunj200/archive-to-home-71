@@ -78,6 +78,13 @@
 - [x] Display negative finished stock clearly in Dashboard, Ready Box Stock, Product Master and stock reports.
 - [x] Run focused calculations and temporary-record browser workflows; clean up test records and verify genuine records are unchanged.
 
+# Fast atomic edit saves and stable invoice order
+
+- [x] Remove avoidable edit-time reads and duplicate post-save refreshes while retaining atomic stock/payment safeguards.
+- [x] Keep Save single-click with clear pending, success and failure states that always release the form.
+- [x] Preserve original invoice createdAt and latest-original-entry-first ordering after edits.
+- [x] Test full and payment-only invoice editing with temporary records; clean up only test data and verify genuine records unchanged.
+
 # Google sign-in reliability
 
 - [x] Prevent concurrent popup attempts, catch popup/session failures, and show a clear error instead of closing silently.
