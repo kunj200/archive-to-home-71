@@ -77,3 +77,9 @@
 - [x] Allow production edits and deletion to reverse exact finished output into negative stock without changing raw-material safety rules.
 - [x] Display negative finished stock clearly in Dashboard, Ready Box Stock, Product Master and stock reports.
 - [x] Run focused calculations and temporary-record browser workflows; clean up test records and verify genuine records are unchanged.
+
+# Google sign-in reliability
+
+- [x] Prevent concurrent popup attempts, catch popup/session failures, and show a clear error instead of closing silently.
+- [x] Verify Google provider settings, callback domains, real desktop/mobile Google handoff, cancellation handling, and existing-session restoration without changing business records.
+- [x] Add 11 focused authentication tests and confirm the preview builds without changing users or application data.

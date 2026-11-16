@@ -1,6 +1,7 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { lovable } from '@/integrations/lovable/index';
+import { googleSignInErrorMessage } from '../utils/googleAuth';
 
 export interface AppUser {
   uid: string;
@@ -12,6 +13,7 @@ export interface AppUser {
 interface AuthContextType {
   user: AppUser | null;
   loading: boolean;
+  googleSigningIn: boolean;
   error: string | null;
   info: string | null;
   loginWithEmail: (email: string, pass: string) => Promise<void>;
@@ -36,22 +38,39 @@ const toAppUser = (u: any): AppUser | null =>
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<AppUser | null>(null);
   const [loading, setLoading] = useState(true);
+  const [googleSigningIn, setGoogleSigningIn] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
+  const googleAttemptRef = useRef<Promise<void> | null>(null);
 
   useEffect(() => {
+    let active = true;
     const { data: sub } = supabase.auth.onAuthStateChange((_e, session) => {
+      if (!active) return;
       setUser((prev) => {
         const next = toAppUser(session?.user);
         return prev?.uid === next?.uid ? prev : next;
       });
       setLoading(false);
     });
-    supabase.auth.getSession().then(({ data }) => {
-      setUser(toAppUser(data.session?.user));
-      setLoading(false);
-    });
-    return () => sub.subscription.unsubscribe();
+
+    const restoreSession = async () => {
+      try {
+        const { data, error: sessionError } = await supabase.auth.getSession();
+        if (sessionError) throw sessionError;
+        if (active) setUser(toAppUser(data.session?.user));
+      } catch (sessionError) {
+        if (active) setError(googleSignInErrorMessage(sessionError));
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+    void restoreSession();
+
+    return () => {
+      active = false;
+      sub.subscription.unsubscribe();
+    };
   }, []);
 
   const loginWithEmail = async (email: string, pass: string) => {
@@ -87,11 +106,43 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const loginWithGoogle = async () => {
-    setError(null); setInfo(null);
-    const result = await lovable.auth.signInWithOAuth('google', { redirect_uri: window.location.origin });
-    if (result.error) {
-      setError(result.error instanceof Error ? result.error.message : 'Google sign in failed');
-      throw result.error;
+    if (googleAttemptRef.current) return googleAttemptRef.current;
+
+    setError(null);
+    setInfo(null);
+    setGoogleSigningIn(true);
+
+    const attempt = (async () => {
+      try {
+        const result = await lovable.auth.signInWithOAuth('google', { redirect_uri: window.location.origin });
+        if (result.error) throw result.error;
+        if (result.redirected) return;
+
+        const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+        if (sessionError) throw sessionError;
+        if (!sessionData.session) throw new Error('session_not_saved');
+
+        const { data: userData, error: userError } = await supabase.auth.getUser();
+        if (userError) throw userError;
+        if (!userData.user) throw new Error('session_not_saved');
+        setUser(toAppUser(userData.user));
+      } catch (googleError) {
+        setUser(null);
+        setError(googleSignInErrorMessage(googleError));
+        try {
+          await supabase.auth.signOut({ scope: 'local' });
+        } catch {
+          // The visible sign-in error remains useful even if local cleanup is unavailable.
+        }
+      }
+    })();
+
+    googleAttemptRef.current = attempt;
+    try {
+      await attempt;
+    } finally {
+      if (googleAttemptRef.current === attempt) googleAttemptRef.current = null;
+      setGoogleSigningIn(false);
     }
   };
 
@@ -102,7 +153,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const clearError = () => { setError(null); setInfo(null); };
 
   return (
-    <AuthContext.Provider value={{ user, loading, error, info, loginWithEmail, registerWithEmail, loginWithGoogle, logout, clearError }}>
+    <AuthContext.Provider value={{ user, loading, googleSigningIn, error, info, loginWithEmail, registerWithEmail, loginWithGoogle, logout, clearError }}>
       {children}
     </AuthContext.Provider>
   );
