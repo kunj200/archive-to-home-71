@@ -2360,6 +2360,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       // the single RPC fail safely if another session changed the invoice, stock or balances.
       const original = sales.find((sale) => sale.id === id);
       if (!original) throw new Error('Invoice unavailable. Refresh before editing.');
+      if (original.saveRequestId === saveRequestId && original.saveRequestFingerprint === saveRequestFingerprint) return;
       const draft = { ...original, ...data };
       const now = new Date().toISOString();
       const plan = planSaleEdit(original, draft, products, stockLedger, customers, reason, now);
