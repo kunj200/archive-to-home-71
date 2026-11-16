@@ -1510,7 +1510,7 @@ export const SupplierMasterView: React.FC = () => {
               <div className="text-right">
                 <span className="text-[10px] uppercase font-bold text-slate-400 block">वर्तमान शुद्ध बकाया / Net Due</span>
                 <span className="text-lg font-black text-amber-800">
-                  {formatINR(ledgerSupplier.balanceDue)}
+                  {formatINR(suppliers.find((supplier) => supplier.id === ledgerSupplier.id)?.balanceDue ?? ledgerSupplier.balanceDue)}
                 </span>
               </div>
             </div>
@@ -1544,6 +1544,20 @@ export const SupplierMasterView: React.FC = () => {
                           <span className="ml-2 px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px] font-bold">
                             {row.mode}
                           </span>
+                        )}
+                        {row.paymentId && (
+                          <button
+                            type="button"
+                            aria-label={`Edit payment ${row.refNo}`}
+                            title="Edit Payment"
+                            onClick={() => {
+                              const payment = supplierPayments.find((candidate) => candidate.id === row.paymentId);
+                              if (payment) handleOpenEditPayment(payment);
+                            }}
+                            className="ml-2 inline-flex p-1 rounded-md bg-slate-100 hover:bg-emerald-100 text-emerald-800 align-middle cursor-pointer print:hidden"
+                          >
+                            <Edit2 className="w-3 h-3" />
+                          </button>
                         )}
                       </td>
                       <td className="py-2.5 px-3 text-right font-black text-slate-900">
@@ -1591,12 +1605,12 @@ export const SupplierMasterView: React.FC = () => {
       {/* EDIT PAYMENT MODAL                                             */}
       {/* ============================================================== */}
       {editingPayment && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-[60] flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
           <div
             className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs"
-            onClick={() => setEditingPayment(null)}
+            onClick={() => { if (!submitting) setEditingPayment(null); }}
           />
-          <div className="relative bg-white rounded-3xl max-w-md w-full shadow-2xl p-6 z-10 animate-in zoom-in-95">
+          <div className="relative bg-white rounded-3xl max-w-md w-full shadow-2xl p-5 sm:p-6 z-10 animate-in zoom-in-95 max-h-[94vh] overflow-y-auto my-auto">
             <h3 className="text-base sm:text-lg font-extrabold text-slate-900 flex items-center gap-2 mb-2">
               <Edit2 className="w-5 h-5 text-emerald-800" />
               <span>भुगतान प्रविष्टि संपादन (Edit Payment)</span>
@@ -1649,6 +1663,36 @@ export const SupplierMasterView: React.FC = () => {
               </div>
 
               <div>
+                <label htmlFor="edit-payment-bill" className="block text-xs font-bold text-slate-700 mb-1">Linked Purchase Bill / खरीद बिल</label>
+                <select
+                  id="edit-payment-bill"
+                  value={editPurchaseId}
+                  onChange={(e) => setEditPurchaseId(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-semibold bg-white"
+                >
+                  {editingPayment.allocatedBills && editingPayment.allocatedBills.length > 1 && (
+                    <option value="__CURRENT__">Keep current {editingPayment.allocatedBills.length}-bill allocation</option>
+                  )}
+                  <option value="">No linked bill / On account</option>
+                  {purchases
+                    .filter((purchase) =>
+                      purchase.supplierId === editingPayment.supplierId ||
+                      (purchase.vendorName && purchase.vendorName.toLowerCase().includes(editingPayment.supplierName.toLowerCase()))
+                    )
+                    .map((purchase) => (
+                      <option key={purchase.id} value={purchase.id}>
+                        {purchase.billNo || purchase.id} — {formatDate(purchase.date)} — Due {formatINR(purchase.balanceDue)}
+                      </option>
+                    ))}
+                </select>
+                {editPurchaseId === '__CURRENT__' && Number(editAmount) !== Number(editingPayment.amount) && (
+                  <p className="mt-1.5 text-[11px] font-semibold text-amber-800">
+                    Choose one purchase bill to change the amount of this multi-bill payment.
+                  </p>
+                )}
+              </div>
+
+              <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1">Transaction Ref #</label>
                 <input
                   type="text"
@@ -1656,6 +1700,18 @@ export const SupplierMasterView: React.FC = () => {
                   onChange={(e) => setEditRef(e.target.value)}
                   placeholder="Ref / UTR"
                   className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-mono font-medium"
+                />
+              </div>
+
+              <div>
+                <label htmlFor="edit-payment-notes" className="block text-xs font-bold text-slate-700 mb-1">Notes / टिप्पणी</label>
+                <textarea
+                  id="edit-payment-notes"
+                  rows={2}
+                  value={editNotes}
+                  onChange={(e) => setEditNotes(e.target.value)}
+                  placeholder="Payment notes"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-medium resize-none"
                 />
               </div>
 
@@ -1673,9 +1729,16 @@ export const SupplierMasterView: React.FC = () => {
                 />
               </div>
 
+              {editError && (
+                <div role="alert" className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700">
+                  {editError}
+                </div>
+              )}
+
               <div className="flex gap-2 pt-2 border-t border-slate-100">
                 <button
                   type="button"
+                  disabled={submitting}
                   onClick={() => setEditingPayment(null)}
                   className="flex-1 py-2.5 rounded-xl border border-slate-200 text-slate-600 text-xs font-bold hover:bg-slate-50 cursor-pointer"
                 >
