@@ -155,3 +155,47 @@ describe('SalesManagementView edit saving', () => {
     expect(screen.getByDisplayValue('Focused save test')).toBeInTheDocument();
   });
 });
+
+describe('SalesManagementView create saving', () => {
+  beforeEach(() => {
+    recordSale.mockReset();
+    updateSale.mockReset();
+    mockData();
+  });
+
+  afterEach(cleanup);
+
+  function openCreate() {
+    render(<SalesManagementView />);
+    fireEvent.click(screen.getByRole('button', { name: /Create Invoice/ }));
+    fireEvent.change(screen.getAllByRole('combobox')[0] as HTMLElement, { target: { value: 'cust-1' } });
+  }
+
+  it('accepts one click and shows success only after the confirmed save resolves', async () => {
+    let finish!: () => void;
+    recordSale.mockImplementation(() => new Promise<string>((resolve) => { finish = () => resolve('sale-new'); }));
+    openCreate();
+    const create = screen.getByRole('button', { name: /Create Invoice & Dispatch/ });
+    fireEvent.click(create);
+    fireEvent.click(create);
+
+    expect(recordSale).toHaveBeenCalledTimes(1);
+    expect(recordSale.mock.calls[0]?.[1]).toMatch(/^sale_/);
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    expect(create).toBeDisabled();
+    finish();
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Invoice KP-02 saved successfully.'));
+    expect(screen.queryByRole('button', { name: 'Saving...' })).not.toBeInTheDocument();
+  });
+
+  it('keeps the invoice open with a clear network error when confirmation fails', async () => {
+    recordSale.mockRejectedValue(new Error('Could not reach the server, so no save was confirmed. Check your connection and retry this invoice; the same submission cannot be saved twice.'));
+    openCreate();
+    fireEvent.click(screen.getByRole('button', { name: /Create Invoice & Dispatch/ }));
+
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Could not reach the server, so no save was confirmed.'));
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    expect(screen.getByDisplayValue('Balaji Misthan Bhandar')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Create Invoice & Dispatch/ })).toBeEnabled();
+  });
+});
