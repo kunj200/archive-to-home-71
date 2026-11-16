@@ -17,6 +17,7 @@ import {
 } from '../lib/docstore';
 import { db, handleFirestoreError, OperationType } from '../lib/docstore';
 import { fingerprintSaveRequest } from '../utils/saveRequest';
+import { planSupplierPaymentEdit } from '../utils/supplierPaymentEdit';
 import { useAuth } from './AuthContext';
 import {
   Material,
@@ -156,6 +157,8 @@ interface DataContextType {
       notes?: string;
       settlementDiscount?: number;
       settlementReason?: string;
+      purchaseId?: string | null;
+      preserveExistingAllocations?: boolean;
     },
     correctionReason: string
   ) => Promise<void>;
@@ -1159,114 +1162,66 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       notes?: string;
       settlementDiscount?: number;
       settlementReason?: string;
+      purchaseId?: string | null;
+      preserveExistingAllocations?: boolean;
     },
     correctionReason: string
   ) => {
     if (!user) throw new Error('User not authenticated');
-    const existing = supplierPayments.find((p) => p.id === paymentId);
-    if (!existing) throw new Error('Payment record not found');
-
-    const supp = suppliers.find((s) => s.id === existing.supplierId);
-    if (!supp) throw new Error('Supplier record not found');
-
-    const oldAmount = existing.amount || 0;
-    const newAmount = Number(updatedData.amount) || 0;
-    const deltaAmount = newAmount - oldAmount;
-
-    const oldDiscount = existing.settlementDiscount || 0;
-    const newDiscount = Number(updatedData.settlementDiscount) || 0;
-    const deltaDiscount = newDiscount - oldDiscount;
+    const existing = supplierPayments.find((payment) => payment.id === paymentId);
+    if (!existing) throw new Error('Payment record not found. Refresh before editing.');
+    const supplier = suppliers.find((candidate) => candidate.id === existing.supplierId);
+    if (!supplier) throw new Error('Supplier record not found. Refresh before editing.');
 
     const now = new Date().toISOString();
+    const plan = planSupplierPaymentEdit({
+      existing,
+      updatedData,
+      correctionReason,
+      now,
+      editedBy: user.email || user.uid,
+      supplier,
+      purchases,
+      supplierPayments,
+    });
     const batch = writeBatch(db);
 
-    const auditEntry: SupplierPaymentAudit = {
-      action: 'CORRECTION',
-      timestamp: now,
-      previousAmount: oldAmount,
-      newAmount,
-      previousMode: existing.paymentMode,
-      newMode: updatedData.paymentMode,
-      reason: correctionReason.trim() || 'Payment details corrected',
-      editedBy: user.email || user.uid,
-    };
-    const updatedAuditTrail = [...(existing.auditTrail || []), auditEntry];
-
-    // If linked to single purchase bill
-    if (existing.purchaseId) {
-      const pur = purchases.find((p) => p.id === existing.purchaseId);
-      if (pur) {
-        const curPays: PaymentEntry[] = (pur.payments || []).map((pay) => {
-          if (pay.date === existing.date && pay.amount === oldAmount) {
-            return {
-              ...pay,
-              amount: newAmount,
-              date: updatedData.date,
-              paymentMode: updatedData.paymentMode,
-              referenceNo: updatedData.referenceNo,
-              notes: updatedData.notes,
-            };
-          }
-          return pay;
-        });
-
-        const curDiscs: DiscountEntry[] = (pur.settlementDiscounts || []).map((disc) => {
-          if (disc.date === existing.date && disc.amount === oldDiscount) {
-            return {
-              ...disc,
-              amount: newDiscount,
-              date: updatedData.date,
-              reason: updatedData.settlementReason || disc.reason,
-            };
-          }
-          return disc;
-        });
-
-        const billPayable = pur.finalPayable || pur.totalAmount;
-        const newPaid = Math.max(0, (pur.amountPaid || 0) + deltaAmount);
-        const newDiscTotal = Math.max(0, (pur.settlementDiscountTotal || 0) + deltaDiscount);
-        const newDue = Math.max(0, billPayable - newPaid - newDiscTotal);
-
-        batch.update(doc(db, 'purchases', existing.purchaseId), {
-          amountPaid: newPaid,
-          settlementDiscountTotal: newDiscTotal,
-          balanceDue: newDue,
-          paymentStatus: newDue <= 0 ? 'PAID' : (newPaid > 0 ? 'PARTIAL' : 'CREDIT'),
-          payments: curPays,
-          settlementDiscounts: curDiscs,
-          updatedAt: now,
-        });
-      }
+    // Exact snapshots prevent a stale browser from reversing a payment twice or
+    // overwriting another session's bill changes. Every write commits or rolls back together.
+    batch.check(doc(db, 'supplier_payments', paymentId), { equals: {
+      amount: existing.amount ?? null,
+      date: existing.date ?? null,
+      paymentMode: existing.paymentMode ?? null,
+      referenceNo: existing.referenceNo ?? null,
+      notes: existing.notes ?? null,
+      purchaseId: existing.purchaseId ?? null,
+      allocatedBills: existing.allocatedBills ?? null,
+      updatedAt: existing.updatedAt ?? null,
+    } });
+    batch.check(doc(db, 'suppliers', supplier.id), { equals: {
+      totalPaid: supplier.totalPaid ?? null,
+      balanceDue: supplier.balanceDue ?? null,
+      advanceBalance: supplier.advanceBalance ?? null,
+      totalDiscountsReceived: supplier.totalDiscountsReceived ?? null,
+    } });
+    for (const changed of plan.purchases) {
+      const original = purchases.find((purchase) => purchase.id === changed.id)!;
+      batch.check(doc(db, 'purchases', changed.id), { equals: {
+        amountPaid: original.amountPaid ?? null,
+        balanceDue: original.balanceDue ?? null,
+        settlementDiscountTotal: original.settlementDiscountTotal ?? null,
+        payments: original.payments ?? null,
+        settlementDiscounts: original.settlementDiscounts ?? null,
+      } });
     }
 
-    // Adjust supplier document
-    const curDue = supp.balanceDue || 0;
-    const curPaid = supp.totalPaid || 0;
-    const curDiscs = supp.totalDiscountsReceived || 0;
-    const newTotalPaid = Math.max(0, curPaid + deltaAmount);
-    const newTotalDiscs = Math.max(0, curDiscs + deltaDiscount);
-    const totalReductionDelta = deltaAmount + deltaDiscount;
-    const newSupplierDue = Math.max(0, curDue - totalReductionDelta);
-
-    batch.update(doc(db, 'suppliers', supp.id), {
-      totalPaid: newTotalPaid,
-      totalDiscountsReceived: newTotalDiscs,
-      balanceDue: newSupplierDue,
-      updatedAt: now,
-    });
-
-    // Update payment record in supplier_payments
-    batch.update(doc(db, 'supplier_payments', paymentId), {
-      amount: newAmount,
-      settlementDiscount: newDiscount,
-      paymentMode: updatedData.paymentMode,
-      date: updatedData.date,
-      referenceNo: updatedData.referenceNo || '',
-      notes: updatedData.notes || '',
-      status: 'CORRECTED',
-      auditTrail: updatedAuditTrail,
-      updatedAt: now,
-    });
+    // Set replaces the same document so removed bill links are actually cleared;
+    // no new supplier payment ID or ledger entry is generated.
+    batch.set(doc(db, 'supplier_payments', paymentId), plan.payment);
+    for (const changed of plan.purchases) {
+      batch.update(doc(db, 'purchases', changed.id), changed.data);
+    }
+    batch.update(doc(db, 'suppliers', supplier.id), plan.supplier);
 
     try {
       await batch.commit();
