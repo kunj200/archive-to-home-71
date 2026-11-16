@@ -224,3 +224,62 @@ describe('supplier payment deletion plan', () => {
     expect(() => deletePlan(multiPayment, missing)).toThrow('Original payment was not found');
   });
 });
+
+const staleMb05: Purchase = {
+  id: 'bill-mb05', userId: 'owner', supplierId: 'supplier-1', vendorName: 'Test Supplier', billNo: 'MB-05', date: '2026-11-08',
+  taxPercent: 0, totalAmount: 7320, finalPayable: 7320, amountPaid: 1000, balanceDue: 6320,
+  paymentStatus: 'PARTIAL', createdAt: CREATED,
+  payments: [
+    { id: 'initial-1000', date: '2026-11-08', amount: 1000, paymentMode: 'CASH', notes: 'Initial payment at bill creation', createdAt: CREATED },
+    { id: 'allocated-5000', date: '2026-11-11', amount: 5000, paymentMode: 'UPI', referenceNo: '', notes: 'Allocated payment', createdAt: CREATED },
+  ],
+  settlementDiscountTotal: 0,
+  settlementDiscounts: [],
+};
+
+const mb05Payment: SupplierPayment = {
+  id: 'payment-mb05', userId: 'owner', supplierId: 'supplier-1', supplierName: 'Test Supplier', billNo: 'MB-05',
+  amount: 5000, settlementDiscount: 0, date: '2026-11-11', paymentMode: 'UPI', referenceNo: '', notes: '',
+  allocatedBills: [{ purchaseId: 'bill-mb05', billNo: 'MB-05', allocatedAmount: 5000, settlementDiscount: 0 }],
+  isAdvance: false, status: 'ACTIVE', auditTrail: [], createdAt: CREATED,
+};
+
+describe('MB-05 stale calculated totals regression', () => {
+  it('deletes ₹5,000 without subtracting it from the stale ₹1,000 cache and preserves the genuine ₹1,000 initial payment', () => {
+    const otherStaleBill: Purchase = {
+      ...billTwo,
+      id: 'other-stale-bill',
+      totalAmount: 500,
+      finalPayable: 500,
+      amountPaid: 100,
+      balanceDue: 400,
+      payments: [{ ...billTwo.payments![0]!, id: 'other-actual-150', amount: 150 }],
+    };
+    const result = deletePlan(mb05Payment, [staleMb05, otherStaleBill]);
+    expect(result.purchases).toHaveLength(1);
+    expect(result.purchases[0]).toMatchObject({ id: 'bill-mb05' });
+    expect(result.purchases[0]!.data).toMatchObject({
+      amountPaid: 1000, balanceDue: 6320, paymentStatus: 'PARTIAL',
+    });
+    expect(result.purchases[0]!.data.payments).toHaveLength(1);
+    expect(result.purchases[0]!.data.payments?.[0]).toMatchObject({ id: 'initial-1000', amount: 1000 });
+    // Supplier summaries use actual entries on unchanged bills too, but only MB-05 is written.
+    expect(result.supplier).toMatchObject({ totalPaid: 1150, balanceDue: 6670, advanceBalance: 0 });
+    expect(result.payment.auditTrail?.[0]).toMatchObject({ action: 'DELETION', previousAmount: 5000, newAmount: 0 });
+  });
+
+  it('edits the same stale bill to ₹6,000 with two unique entries and matching supplier totals', () => {
+    const result = plan(mb05Payment, {
+      amount: 6000,
+      purchaseId: 'bill-mb05',
+      preserveExistingAllocations: true,
+      referenceNo: 'MB05-EDITED',
+    }, [staleMb05]);
+    expect(result.purchases).toHaveLength(1);
+    expect(result.purchases[0]!.data).toMatchObject({ amountPaid: 7000, balanceDue: 320, paymentStatus: 'PARTIAL' });
+    expect(result.purchases[0]!.data.payments).toHaveLength(2);
+    expect(result.purchases[0]!.data.payments?.map((entry) => entry.id)).toEqual(['initial-1000', 'allocated-5000']);
+    expect(result.purchases[0]!.data.payments?.[1]).toMatchObject({ amount: 6000, supplierPaymentId: 'payment-mb05', referenceNo: 'MB05-EDITED' });
+    expect(result.supplier).toMatchObject({ totalPaid: 7000, balanceDue: 320, advanceBalance: 0 });
+  });
+});
