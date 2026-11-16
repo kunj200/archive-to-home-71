@@ -673,10 +673,11 @@ export const SalesManagementView: React.FC = () => {
                       key={idx}
                       className="p-3 bg-white rounded-xl border border-slate-200 flex flex-col md:flex-row md:flex-wrap items-center gap-2.5"
                     >
-                      <div className="flex-1 w-full">
+                      <div className="w-full">
                         <select
                           value={item.productId}
                           onChange={(e) => handleItemChange(idx, 'productId', e.target.value)}
+                          aria-label={`Item ${idx + 1} sweet box product`}
                           className="w-full px-2.5 py-2 rounded-lg border border-slate-300 text-xs font-medium focus:ring-2 focus:ring-emerald-500 bg-white"
                         >
                           {products.map((p) => (
