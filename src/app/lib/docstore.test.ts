@@ -79,4 +79,19 @@ describe('docstore edit-save refresh coordination', () => {
     await vi.waitFor(() => expect(mocks.from).toHaveBeenCalledTimes(1));
     fallbackUnsubscribe();
   });
+
+  it('classifies a failed fetch as an unconfirmed save without refreshing or claiming success', async () => {
+    const next = vi.fn();
+    const unsubscribe = onSnapshot(query(collection(db, 'sales')), next);
+    await vi.waitFor(() => expect(next).toHaveBeenCalledTimes(1));
+    mocks.from.mockClear();
+    mocks.rpc.mockRejectedValue(new TypeError('Failed to fetch'));
+
+    await expect(writeBatch(db).set(doc(db, 'sales', 'sale-network'), { invoiceNo: 'KP-30' }).commit())
+      .rejects.toMatchObject({ name: 'SaveConfirmationError' });
+    expect(mocks.rpc).toHaveBeenCalledTimes(1);
+    expect(mocks.from).not.toHaveBeenCalled();
+    expect(next).toHaveBeenCalledTimes(1);
+    unsubscribe();
+  });
 });

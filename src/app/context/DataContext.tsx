@@ -9,10 +9,14 @@ import {
   setDoc,
   updateDoc,
   deleteDoc,
+  getDoc,
   writeBatch,
   increment,
+  refreshCollections,
+  isSaveConfirmationError,
 } from '../lib/docstore';
 import { db, handleFirestoreError, OperationType } from '../lib/docstore';
+import { fingerprintSaveRequest } from '../utils/saveRequest';
 import { useAuth } from './AuthContext';
 import {
   Material,
@@ -193,8 +197,8 @@ interface DataContextType {
   deleteProductionBatch: (id: string) => Promise<void>;
 
   // Sales Actions
-  recordSale: (data: Omit<Sale, 'id' | 'userId' | 'createdAt'>) => Promise<string>;
-  updateSale: (id: string, data: Partial<Sale>, reason: string) => Promise<void>;
+  recordSale: (data: Omit<Sale, 'id' | 'userId' | 'createdAt'>, requestId?: string) => Promise<string>;
+  updateSale: (id: string, data: Partial<Sale>, reason: string, requestId?: string) => Promise<void>;
 
   // Customer Actions
   addCustomer: (data: Omit<Customer, 'id' | 'userId' | 'createdAt'>) => Promise<string>;
@@ -2203,9 +2207,28 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   // ===================== SALES MANAGEMENT =====================
-  const recordSale = async (data: Omit<Sale, 'id' | 'userId' | 'createdAt'>) => {
+  const confirmSaleRequest = async (saleId: string, requestId: string, fingerprint: string, cols: string[]) => {
+    try {
+      const snapshot = await getDoc(doc(db, 'sales', saleId));
+      const saved = snapshot.data();
+      if (saved?.saveRequestId !== requestId || saved?.saveRequestFingerprint !== fingerprint) return false;
+      // Success is allowed only after this database read confirms the exact request.
+      refreshCollections(cols);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  const unconfirmedSaleError = () => new Error(
+    'Could not reach the server, so no save was confirmed. Check your connection and retry this invoice; the same submission cannot be saved twice.',
+  );
+
+  const recordSale = async (data: Omit<Sale, 'id' | 'userId' | 'createdAt'>, submissionId?: string) => {
     if (!user) throw new Error('User not authenticated');
-    const saleId = createId();
+    const saleId = submissionId || createId();
+    const saveRequestId = saleId;
+    const saveRequestFingerprint = fingerprintSaveRequest(data);
 
     const gross = data.grossAmount !== undefined ? data.grossAmount : data.items.reduce((s, it) => s + (it.total || (it.quantity * it.rate)), 0);
     const itemDiscTotal = data.itemDiscountTotal !== undefined ? data.itemDiscountTotal : data.items.reduce((s, it) => s + (it.itemDiscount || 0), 0);
@@ -2252,13 +2275,22 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       paymentStatus: balance <= 0 ? 'PAID' : (paid > 0 ? 'PARTIAL' : 'UNPAID'),
       payments: initialPayments,
       settlementDiscounts: [],
+      saveRequestId,
+      saveRequestFingerprint,
       createdAt: new Date().toISOString(),
     };
 
     try {
+      const existingRequest = sales.find((sale) => sale.id === saleId);
+      if (existingRequest?.saveRequestId === saveRequestId && existingRequest?.saveRequestFingerprint === saveRequestFingerprint) {
+        return saleId;
+      }
+      const duplicateInvoice = sales.find((sale) => sale.id !== saleId && sale.invoiceNo.trim().toUpperCase() === data.invoiceNo.trim().toUpperCase());
+      if (duplicateInvoice) throw new Error(`Invoice number ${data.invoiceNo} already exists. Refresh before saving.`);
       const batch = writeBatch(db);
 
-      // 1. Save sale invoice
+      // 1. Save sale invoice once. A retry of this submission fails before any movement.
+      batch.check(doc(db, 'sales', saleId), { absent: true });
       batch.set(doc(db, 'sales', saleId), newSale);
 
       // 2. Deduct ready boxes from inventory & log dispatch
@@ -2267,6 +2299,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
         const currentStock = prod ? prod.currentStock : 0;
         const newStock = currentStock - item.quantity;
 
+        batch.check(doc(db, 'products', item.productId), { equals: { currentStock } });
         batch.update(doc(db, 'products', item.productId), {
           currentStock: increment(-item.quantity),
           updatedAt: new Date().toISOString(),
@@ -2306,19 +2339,28 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       await batch.commit();
       return saleId;
     } catch (err) {
+      const message = (err as any)?.message ?? String(err);
+      if ((isSaveConfirmationError(err) || message.includes('Batch already saved')) &&
+          await confirmSaleRequest(saleId, saveRequestId, saveRequestFingerprint, ['sales', 'products', 'stock_ledger', 'customers'])) {
+        return saleId;
+      }
+      if (isSaveConfirmationError(err)) handleFirestoreError(unconfirmedSaleError(), OperationType.WRITE, 'sales');
       handleFirestoreError(err, OperationType.WRITE, 'sales');
       throw err;
     }
   };
 
-  const updateSale = async (id: string, data: Partial<Sale>, reason: string) => {
+  const updateSale = async (id: string, data: Partial<Sale>, reason: string, submissionId?: string) => {
     if (!user) throw new Error('User not authenticated');
+    const saveRequestId = submissionId || createId();
+    const saveRequestFingerprint = fingerprintSaveRequest({ invoiceId: id, data, reason: reason.trim() });
 
     try {
       // The live snapshot avoids separate pre-save downloads. Exact preconditions below make
       // the single RPC fail safely if another session changed the invoice, stock or balances.
       const original = sales.find((sale) => sale.id === id);
       if (!original) throw new Error('Invoice unavailable. Refresh before editing.');
+      if (original.saveRequestId === saveRequestId && original.saveRequestFingerprint === saveRequestFingerprint) return;
       const draft = { ...original, ...data };
       const now = new Date().toISOString();
       const plan = planSaleEdit(original, draft, products, stockLedger, customers, reason, now);
@@ -2331,7 +2373,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
         items: original.items ?? null,
         payments: original.payments ?? null,
       } });
-      batch.update(doc(db, 'sales', id), plan.sale);
+      batch.update(doc(db, 'sales', id), { ...plan.sale, saveRequestId, saveRequestFingerprint });
 
       for (const movement of plan.stockMovements) {
         const product = products.find((candidate) => candidate.id === movement.productId)!;
@@ -2378,6 +2420,12 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       await batch.commit();
     } catch (err) {
+      const message = (err as any)?.message ?? String(err);
+      if ((isSaveConfirmationError(err) || message.includes('changed in another session')) &&
+          await confirmSaleRequest(id, saveRequestId, saveRequestFingerprint, ['sales', 'products', 'stock_ledger', 'customers'])) {
+        return;
+      }
+      if (isSaveConfirmationError(err)) handleFirestoreError(unconfirmedSaleError(), OperationType.UPDATE, `sales/${id}`);
       handleFirestoreError(err, OperationType.UPDATE, `sales/${id}`);
       throw err;
     }

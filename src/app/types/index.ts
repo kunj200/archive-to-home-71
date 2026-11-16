@@ -384,6 +384,8 @@ export interface Sale {
   payments?: PaymentEntry[]; // Multi-payment transaction logs
   settlementDiscounts?: DiscountEntry[]; // Settlement discounts logs
   editHistory?: SaleEditHistoryEntry[];
+  saveRequestId?: string;
+  saveRequestFingerprint?: string;
   createdAt: string;
   updatedAt?: string;
 }

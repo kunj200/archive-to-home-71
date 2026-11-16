@@ -7,6 +7,7 @@ import { Sale, SaleItem } from '../../types';
 import { Button } from '@/components/ui/button';
 import { DEFAULT_SALES_GST_PERCENT, nextSalesInvoiceNumber } from '../../utils/salesInvoiceDefaults';
 import { hasSaleStockChanges, planSaleStockEdit } from '../../utils/saleEdit';
+import { createSaveRequestId } from '../../utils/saveRequest';
 import {
   Receipt,
   Plus,
@@ -41,6 +42,8 @@ export const SalesManagementView: React.FC = () => {
   const [saveSuccess, setSaveSuccess] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const savingRef = useRef(false);
+  const createRequestRef = useRef('');
+  const editRequestRef = useRef('');
 
   // Form State
   const [customerId, setCustomerId] = useState('');
@@ -115,12 +118,14 @@ export const SalesManagementView: React.FC = () => {
 
   const handleOpenAdd = () => {
     resetForm();
+    createRequestRef.current = createSaveRequestId('sale');
     setSaveSuccess('');
     setShowAddModal(true);
   };
 
   const handleOpenEdit = (sale: Sale) => {
     setSaveSuccess('');
+    editRequestRef.current = createSaveRequestId('sale-edit');
     setEditingInvoice(sale);
     setCustomerId(sale.customerId || '');
     setCustomerName(sale.customerName);
@@ -279,7 +284,7 @@ export const SalesManagementView: React.FC = () => {
     setFormError('');
     setSaveSuccess('');
     try {
-      await recordSale(invoicePayload() as any);
+      await recordSale(invoicePayload() as any, createRequestRef.current || undefined);
       setSaveSuccess(`Invoice ${invoiceNo.trim()} saved successfully.`);
       setShowAddModal(false);
       resetForm();
@@ -300,7 +305,7 @@ export const SalesManagementView: React.FC = () => {
     setFormError('');
     setSaveSuccess('');
     try {
-      await updateSale(editingInvoice.id, invoicePayload(), editReason);
+      await updateSale(editingInvoice.id, invoicePayload(), editReason, editRequestRef.current || undefined);
       setSaveSuccess(`Invoice ${editingInvoice.invoiceNo} updated successfully.`);
       setShowEditReasonModal(false);
       setShowAddModal(false);
