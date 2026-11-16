@@ -9,10 +9,14 @@ import {
   setDoc,
   updateDoc,
   deleteDoc,
+  getDoc,
   writeBatch,
   increment,
+  refreshCollections,
+  isSaveConfirmationError,
 } from '../lib/docstore';
 import { db, handleFirestoreError, OperationType } from '../lib/docstore';
+import { fingerprintSaveRequest } from '../utils/saveRequest';
 import { useAuth } from './AuthContext';
 import {
   Material,
@@ -193,8 +197,8 @@ interface DataContextType {
   deleteProductionBatch: (id: string) => Promise<void>;
 
   // Sales Actions
-  recordSale: (data: Omit<Sale, 'id' | 'userId' | 'createdAt'>) => Promise<string>;
-  updateSale: (id: string, data: Partial<Sale>, reason: string) => Promise<void>;
+  recordSale: (data: Omit<Sale, 'id' | 'userId' | 'createdAt'>, requestId?: string) => Promise<string>;
+  updateSale: (id: string, data: Partial<Sale>, reason: string, requestId?: string) => Promise<void>;
 
   // Customer Actions
   addCustomer: (data: Omit<Customer, 'id' | 'userId' | 'createdAt'>) => Promise<string>;
