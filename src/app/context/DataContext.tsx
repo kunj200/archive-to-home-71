@@ -2295,6 +2295,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
         const currentStock = prod ? prod.currentStock : 0;
         const newStock = currentStock - item.quantity;
 
+        batch.check(doc(db, 'products', item.productId), { equals: { currentStock } });
         batch.update(doc(db, 'products', item.productId), {
           currentStock: increment(-item.quantity),
           updatedAt: new Date().toISOString(),
