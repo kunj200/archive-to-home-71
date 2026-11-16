@@ -74,7 +74,9 @@ export const SupplierMasterView: React.FC = () => {
   const [editNotes, setEditNotes] = useState('');
   const [editError, setEditError] = useState('');
   const editSavingRef = useRef(false);
+  const deleteSavingRef = useRef(false);
   const [deleteReason, setDeleteReason] = useState('Payment deleted by authorized user');
+  const [deleteError, setDeleteError] = useState('');
 
   // Cleanup Confirmation Modal
   const [showCleanupConfirmModal, setShowCleanupConfirmModal] = useState(false);
@@ -615,19 +617,28 @@ export const SupplierMasterView: React.FC = () => {
   const handleOpenDeletePayment = (pay: SupplierPayment) => {
     setDeletingPayment(pay);
     setDeleteReason('Payment deleted by user');
+    setDeleteError('');
   };
 
   // Confirm Delete Payment
   const handleConfirmDeletePayment = async () => {
-    if (!deletingPayment) return;
+    if (!deletingPayment || deleteSavingRef.current) return;
+    if (!deleteReason.trim()) {
+      setDeleteError('हटाने का कारण दर्ज करें / Enter a reason for the audit history.');
+      return;
+    }
 
+    deleteSavingRef.current = true;
     setSubmitting(true);
+    setDeleteError('');
     try {
       await deleteSupplierPayment(deletingPayment.id, deleteReason.trim());
       setDeletingPayment(null);
     } catch (err) {
+      setDeleteError((err as any)?.message || 'Payment could not be deleted. No changes were saved.');
       console.error(err);
     } finally {
+      deleteSavingRef.current = false;
       setSubmitting(false);
     }
   };
@@ -961,7 +972,9 @@ export const SupplierMasterView: React.FC = () => {
                             : 'bg-emerald-100 text-emerald-800'
                         }`}
                       >
-                        {pay.status || 'ACTIVE'}
+                        {pay.status === 'REVERSED' && pay.auditTrail?.[pay.auditTrail.length - 1]?.action === 'DELETION'
+                          ? 'DELETED'
+                          : pay.status || 'ACTIVE'}
                       </span>
                     </td>
                     <td className="py-3 px-4 text-center whitespace-nowrap">
@@ -1556,18 +1569,32 @@ export const SupplierMasterView: React.FC = () => {
                           </span>
                         )}
                         {row.paymentId && (
-                          <button
-                            type="button"
-                            aria-label={`Edit payment ${row.refNo}`}
-                            title="Edit Payment"
-                            onClick={() => {
-                              const payment = supplierPayments.find((candidate) => candidate.id === row.paymentId);
-                              if (payment) handleOpenEditPayment(payment);
-                            }}
-                            className="ml-2 inline-flex p-1 rounded-md bg-slate-100 hover:bg-emerald-100 text-emerald-800 align-middle cursor-pointer print:hidden"
-                          >
-                            <Edit2 className="w-3 h-3" />
-                          </button>
+                          <span className="ml-2 inline-flex items-center gap-1 align-middle print:hidden">
+                            <button
+                              type="button"
+                              aria-label={`Edit payment ${row.refNo}`}
+                              title="Edit Payment"
+                              onClick={() => {
+                                const payment = supplierPayments.find((candidate) => candidate.id === row.paymentId);
+                                if (payment) handleOpenEditPayment(payment);
+                              }}
+                              className="inline-flex p-1 rounded-md bg-slate-100 hover:bg-emerald-100 text-emerald-800 cursor-pointer"
+                            >
+                              <Edit2 className="w-3 h-3" />
+                            </button>
+                            <button
+                              type="button"
+                              aria-label={`Delete payment ${row.refNo}`}
+                              title="Delete Payment"
+                              onClick={() => {
+                                const payment = supplierPayments.find((candidate) => candidate.id === row.paymentId);
+                                if (payment) handleOpenDeletePayment(payment);
+                              }}
+                              className="inline-flex p-1 rounded-md bg-slate-100 hover:bg-red-100 text-red-600 cursor-pointer"
+                            >
+                              <Trash2 className="w-3 h-3" />
+                            </button>
+                          </span>
                         )}
                       </td>
                       <td className="py-2.5 px-3 text-right font-black text-slate-900">
@@ -1771,13 +1798,13 @@ export const SupplierMasterView: React.FC = () => {
       {/* DELETE PAYMENT CONFIRMATION MODAL                              */}
       {/* ============================================================== */}
       {deletingPayment && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="delete-payment-title">
           <div
             className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs"
-            onClick={() => setDeletingPayment(null)}
+            onClick={() => { if (!submitting) setDeletingPayment(null); }}
           />
           <div className="relative bg-white rounded-3xl max-w-md w-full shadow-2xl p-6 z-10 animate-in zoom-in-95">
-            <h3 className="text-base sm:text-lg font-extrabold text-red-700 flex items-center gap-2 mb-2">
+            <h3 id="delete-payment-title" className="text-base sm:text-lg font-extrabold text-red-700 flex items-center gap-2 mb-2">
               <Trash2 className="w-5 h-5 text-red-600" />
               <span>भुगतान प्रविष्टि हटाएं (Delete Payment)?</span>
             </h3>
@@ -1798,11 +1825,18 @@ export const SupplierMasterView: React.FC = () => {
                 />
               </div>
 
+              {deleteError && (
+                <div role="alert" className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700">
+                  {deleteError}
+                </div>
+              )}
+
               <div className="flex gap-2 pt-2 border-t border-slate-100">
                 <button
                   type="button"
+                  disabled={submitting}
                   onClick={() => setDeletingPayment(null)}
-                  className="flex-1 py-2.5 rounded-xl border border-slate-200 text-slate-600 text-xs font-bold hover:bg-slate-50 cursor-pointer"
+                  className="flex-1 py-2.5 rounded-xl border border-slate-200 text-slate-600 text-xs font-bold hover:bg-slate-50 cursor-pointer disabled:opacity-50"
                 >
                   Cancel
                 </button>
