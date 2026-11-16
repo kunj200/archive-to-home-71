@@ -111,3 +111,10 @@
 - [x] Replace hard deletion with an audited same-record deletion that reverses every linked bill exactly once.
 - [x] Atomically recalculate supplier summaries, bill outstanding and statement running balances without duplicate ledger entries.
 - [x] Add focused deletion/audit tests and verify both browser workflows using only marked temporary records, then clean them up and confirm genuine data is unchanged.
+
+# Supplier payment stale-total repair
+
+- [ ] Audit MB-05, its embedded payment entries, linked supplier payments and supplier totals without changing genuine records.
+- [ ] Recalculate changed bills from their remaining embedded payment/discount entries instead of subtracting from stale cached totals.
+- [ ] Recalculate supplier summaries from the same reconciled bill values during both edit and delete, without duplicate ledger entries.
+- [ ] Add regression tests matching MB-05 and verify edit/delete browser flows using only marked temporary records, then clean up and compare the genuine-data fingerprint.
