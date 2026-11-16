@@ -2207,9 +2207,28 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   // ===================== SALES MANAGEMENT =====================
-  const recordSale = async (data: Omit<Sale, 'id' | 'userId' | 'createdAt'>) => {
+  const confirmSaleRequest = async (saleId: string, requestId: string, fingerprint: string, cols: string[]) => {
+    try {
+      const snapshot = await getDoc(doc(db, 'sales', saleId));
+      const saved = snapshot.data();
+      if (saved?.saveRequestId !== requestId || saved?.saveRequestFingerprint !== fingerprint) return false;
+      // Success is allowed only after this database read confirms the exact request.
+      refreshCollections(cols);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  const unconfirmedSaleError = () => new Error(
+    'Could not reach the server, so no save was confirmed. Check your connection and retry this invoice; the same submission cannot be saved twice.',
+  );
+
+  const recordSale = async (data: Omit<Sale, 'id' | 'userId' | 'createdAt'>, submissionId?: string) => {
     if (!user) throw new Error('User not authenticated');
-    const saleId = createId();
+    const saleId = submissionId || createId();
+    const saveRequestId = saleId;
+    const saveRequestFingerprint = fingerprintSaveRequest(data);
 
     const gross = data.grossAmount !== undefined ? data.grossAmount : data.items.reduce((s, it) => s + (it.total || (it.quantity * it.rate)), 0);
     const itemDiscTotal = data.itemDiscountTotal !== undefined ? data.itemDiscountTotal : data.items.reduce((s, it) => s + (it.itemDiscount || 0), 0);
