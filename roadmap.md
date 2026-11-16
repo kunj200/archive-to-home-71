@@ -80,6 +80,6 @@
 
 # Google sign-in reliability
 
-- [ ] Prevent concurrent popup attempts, catch popup/session failures, and show a clear error instead of closing silently.
-- [ ] Verify Google provider settings, callback domains, session restoration, and desktop/mobile sign-in behavior without changing business records.
-- [ ] Add focused authentication tests and confirm existing users and application data remain unchanged.
+- [x] Prevent concurrent popup attempts, catch popup/session failures, and show a clear error instead of closing silently.
+- [x] Verify Google provider settings, callback domains, real desktop/mobile Google handoff, cancellation handling, and existing-session restoration without changing business records.
+- [x] Add 11 focused authentication tests and confirm the preview builds without changing users or application data.
