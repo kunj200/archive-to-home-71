@@ -61,6 +61,7 @@ export interface PaymentEntry {
   paymentMode: PaymentMethod;
   referenceNo?: string; // UTR / UPI Ref / Cheque No / Txn ID
   notes?: string;
+  supplierPaymentId?: string; // Stable link to the supplier_payments source entry
   createdAt: string;
 }
 
@@ -72,6 +73,7 @@ export interface DiscountEntry {
   percentage?: number;
   reason?: string;
   stage: 'BILL_LEVEL' | 'ITEM_LEVEL' | 'SETTLEMENT';
+  supplierPaymentId?: string; // Stable link to the supplier_payments source entry
   createdAt: string;
 }
 
@@ -100,6 +102,14 @@ export interface SupplierPaymentAudit {
   newAmount: number;
   previousMode: string;
   newMode: string;
+  previousDate?: string;
+  newDate?: string;
+  previousReferenceNo?: string;
+  newReferenceNo?: string;
+  previousPurchaseId?: string;
+  newPurchaseId?: string;
+  previousNotes?: string;
+  newNotes?: string;
   reason: string;
   editedBy?: string;
 }
