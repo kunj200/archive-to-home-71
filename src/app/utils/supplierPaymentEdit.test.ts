@@ -25,6 +25,9 @@ const purchases: Purchase[] = [
   },
 ];
 
+const billOne = purchases[0]!;
+const billTwo = purchases[1]!;
+
 const multiPayment: SupplierPayment = {
   id: 'payment-1', userId: 'owner', supplierId: 'supplier-1', supplierName: 'Test Supplier', billNo: 'B-01',
   amount: 500, settlementDiscount: 0, date: '2026-11-02', paymentMode: 'UPI', referenceNo: 'OLD-REF', notes: 'Old note',
@@ -68,8 +71,8 @@ describe('supplier payment edit plan', () => {
         referenceNo: 'NEW-REF', notes: 'Corrected note', createdAt: CREATED,
       });
     }
-    expect(result.purchases[0].data.amountPaid).toBe(200);
-    expect(result.purchases[1].data.amountPaid).toBe(300);
+    expect(result.purchases[0]!.data.amountPaid).toBe(200);
+    expect(result.purchases[1]!.data.amountPaid).toBe(300);
     expect(result.supplier).toMatchObject({ totalPaid: 500, balanceDue: 500, advanceBalance: 0 });
   });
 
@@ -94,33 +97,32 @@ describe('supplier payment edit plan', () => {
   });
 
   it('updates a single-bill amount without duplicating the embedded payment', () => {
-    const single: SupplierPayment = {
-      ...multiPayment, amount: 200, purchaseId: 'bill-1', allocatedBills: undefined,
-    };
-    const singleBills = [{ ...purchases[0] }, { ...purchases[1], amountPaid: 0, balanceDue: 400, paymentStatus: 'CREDIT' as const, payments: [] }];
+    const single: SupplierPayment = { ...multiPayment, amount: 200, purchaseId: 'bill-1' };
+    delete single.allocatedBills;
+    const singleBills: Purchase[] = [{ ...billOne }, { ...billTwo, amountPaid: 0, balanceDue: 400, paymentStatus: 'CREDIT', payments: [] }];
     const result = plan(single, { amount: 250, purchaseId: 'bill-1', preserveExistingAllocations: false }, singleBills);
     expect(result.purchases).toHaveLength(1);
-    expect(result.purchases[0].data.amountPaid).toBe(250);
-    expect(result.purchases[0].data.balanceDue).toBe(350);
-    expect(result.purchases[0].data.payments).toHaveLength(1);
-    expect(result.purchases[0].data.payments?.[0].id).toBe('embedded-1');
+    expect(result.purchases[0]!.data.amountPaid).toBe(250);
+    expect(result.purchases[0]!.data.balanceDue).toBe(350);
+    expect(result.purchases[0]!.data.payments).toHaveLength(1);
+    expect(result.purchases[0]!.data.payments?.[0]?.id).toBe('embedded-1');
     expect(result.supplier).toMatchObject({ totalPaid: 250, balanceDue: 750 });
   });
 
   it('recalculates overpayment as advance without losing the excess', () => {
-    const single: SupplierPayment = {
-      ...multiPayment, amount: 200, purchaseId: 'bill-1', allocatedBills: undefined,
-    };
-    const singleBills = [{ ...purchases[0] }, { ...purchases[1], amountPaid: 0, balanceDue: 400, paymentStatus: 'CREDIT' as const, payments: [] }];
+    const single: SupplierPayment = { ...multiPayment, amount: 200, purchaseId: 'bill-1' };
+    delete single.allocatedBills;
+    const singleBills: Purchase[] = [{ ...billOne }, { ...billTwo, amountPaid: 0, balanceDue: 400, paymentStatus: 'CREDIT', payments: [] }];
     const result = plan(single, { amount: 1050, purchaseId: 'bill-1', preserveExistingAllocations: false }, singleBills);
     expect(result.supplier).toMatchObject({ totalPaid: 1050, balanceDue: 0, advanceBalance: 50 });
   });
 
   it('keeps an on-account payment out of bill history while updating supplier summaries', () => {
-    const onAccount: SupplierPayment = {
-      ...multiPayment, amount: 100, purchaseId: undefined, billNo: undefined, allocatedBills: undefined,
-    };
-    const directBills = [{ ...purchases[0] }, { ...purchases[1], amountPaid: 0, balanceDue: 400, paymentStatus: 'CREDIT' as const, payments: [] }];
+    const onAccount: SupplierPayment = { ...multiPayment, amount: 100 };
+    delete onAccount.purchaseId;
+    delete onAccount.billNo;
+    delete onAccount.allocatedBills;
+    const directBills: Purchase[] = [{ ...billOne }, { ...billTwo, amountPaid: 0, balanceDue: 400, paymentStatus: 'CREDIT', payments: [] }];
     const result = plan(onAccount, { amount: 120, purchaseId: null, preserveExistingAllocations: false }, directBills);
     expect(result.purchases).toEqual([]);
     expect(result.payment.purchaseId).toBeUndefined();
@@ -128,7 +130,7 @@ describe('supplier payment edit plan', () => {
   });
 
   it('fails safely when the original embedded payment cannot be identified', () => {
-    const missing = [{ ...purchases[0], payments: [] }, purchases[1]];
+    const missing: Purchase[] = [{ ...billOne, payments: [] }, billTwo];
     expect(() => plan(multiPayment, { date: '2026-11-11' }, missing)).toThrow('Original payment was not found');
   });
 });
