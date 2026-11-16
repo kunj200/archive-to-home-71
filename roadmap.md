@@ -93,7 +93,7 @@
 
 # Reliable invoice create/edit saves
 
-- [ ] Trace the captured failed-fetch request through the invoice form, atomic operation API, authentication, and backend function.
-- [ ] Fix the confirmed root cause and eliminate unnecessary save-time database requests without changing business calculations.
-- [ ] Preserve duplicate-submit protection, atomic all-or-nothing writes, and honest success/error states.
-- [ ] Test create, full edit, and payment-only update with marked temporary records; verify committed rows, no duplicates, cleanup, and unchanged genuine data.
+- [x] Trace the captured failed-fetch request through the invoice form, atomic operation API, authentication, and backend function.
+- [x] Fix the confirmed root cause and eliminate unnecessary save-time database requests without changing business calculations.
+- [x] Preserve duplicate-submit protection, atomic all-or-nothing writes, and honest success/error states.
+- [x] Test create, full edit, and payment-only update with marked temporary records; verify committed rows, no duplicates, cleanup, and unchanged genuine data.
