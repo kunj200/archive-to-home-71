@@ -2275,13 +2275,18 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       paymentStatus: balance <= 0 ? 'PAID' : (paid > 0 ? 'PARTIAL' : 'UNPAID'),
       payments: initialPayments,
       settlementDiscounts: [],
+      saveRequestId,
+      saveRequestFingerprint,
       createdAt: new Date().toISOString(),
     };
 
     try {
+      const duplicateInvoice = sales.find((sale) => sale.id !== saleId && sale.invoiceNo.trim().toUpperCase() === data.invoiceNo.trim().toUpperCase());
+      if (duplicateInvoice) throw new Error(`Invoice number ${data.invoiceNo} already exists. Refresh before saving.`);
       const batch = writeBatch(db);
 
-      // 1. Save sale invoice
+      // 1. Save sale invoice once. A retry of this submission fails before any movement.
+      batch.check(doc(db, 'sales', saleId), { absent: true });
       batch.set(doc(db, 'sales', saleId), newSale);
 
       // 2. Deduct ready boxes from inventory & log dispatch
