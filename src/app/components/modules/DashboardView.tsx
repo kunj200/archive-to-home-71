@@ -1,3 +1,4 @@
+import { compareEntryDesc } from '../../utils/entrySort';
 import React from 'react';
 import { useData } from '../../context/DataContext';
 import { formatINR, formatIndianNumber, formatDate, getTodayDate } from '../../utils/formatters';
@@ -96,12 +97,12 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
   // Recent production batches
   const recentBatches = [...productionBatches]
-    .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
+    .sort(compareEntryDesc)
     .slice(0, 4);
 
   // Recent sales
   const recentSales = [...sales]
-    .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
+    .sort(compareEntryDesc)
     .slice(0, 4);
 
   const hasNoData = materials.length === 0 && products.length === 0 && sales.length === 0;

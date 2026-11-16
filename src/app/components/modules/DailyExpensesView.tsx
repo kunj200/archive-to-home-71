@@ -1,3 +1,4 @@
+import { compareEntryDesc } from '../../utils/entrySort';
 import React, { useState } from 'react';
 import { useData } from '../../context/DataContext';
 import { formatINR, formatDate, getTodayDate, EXPENSE_CATEGORIES } from '../../utils/formatters';
@@ -92,7 +93,7 @@ export const DailyExpensesView: React.FC = () => {
       const matchCat = selectedCat === 'ALL' || e.category === selectedCat;
       return matchSearch && matchCat;
     })
-    .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+    .sort(compareEntryDesc);
 
   return (
     <div className="space-y-6 pb-20 lg:pb-8">

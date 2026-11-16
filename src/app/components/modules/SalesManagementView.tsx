@@ -1,4 +1,5 @@
 // @ts-nocheck -- imported as-is from the original project (written for a looser TypeScript config)
+import { compareEntryDesc } from '../../utils/entrySort';
 import React, { useMemo, useState } from 'react';
 import { useData } from '../../context/DataContext';
 import { formatINR, formatIndianNumber, formatDate, getTodayDate } from '../../utils/formatters';
@@ -311,7 +312,7 @@ export const SalesManagementView: React.FC = () => {
         (s.customerPhone && s.customerPhone.includes(q))
       );
     })
-    .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+    .sort(compareEntryDesc);
 
   const totalSalesRevenue = sales.reduce((sum, s) => sum + (s.totalAmount || 0), 0);
   const totalOutstanding = sales.reduce((sum, s) => sum + (s.balanceDue || 0), 0);

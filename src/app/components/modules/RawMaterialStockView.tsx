@@ -1,3 +1,4 @@
+import { compareEntryDesc } from '../../utils/entrySort';
 import React, { useState } from 'react';
 import { useData } from '../../context/DataContext';
 import { formatINR, formatIndianNumber, formatDate, UNIT_LABELS, MATERIAL_CATEGORIES } from '../../utils/formatters';
@@ -114,7 +115,7 @@ export const RawMaterialStockView: React.FC = () => {
   // Material ledger records
   const materialLedger = stockLedger
     .filter((l) => l.itemType === 'MATERIAL')
-    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+    .sort(compareEntryDesc);
 
   return (
     <div className="space-y-6 pb-20 lg:pb-8">

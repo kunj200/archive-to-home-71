@@ -1,3 +1,4 @@
+import { compareEntryDesc } from '../../utils/entrySort';
 import React, { useMemo, useRef, useState } from 'react';
 import { useData } from '../../context/DataContext';
 import { formatINR, formatIndianNumber, formatDate, getTodayDate, WORKER_ROLES } from '../../utils/formatters';
@@ -445,7 +446,7 @@ export const LabourWagesView: React.FC = () => {
             <div className="divide-y divide-slate-100 text-xs">
               {wages
                 .slice()
-                .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
+                .sort(compareEntryDesc)
                 .map((wg) => (
                   <div key={wg.id} className="py-3 flex items-center justify-between gap-3">
                     <div className="flex items-center gap-3">

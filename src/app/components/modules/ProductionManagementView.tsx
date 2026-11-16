@@ -1,4 +1,5 @@
 // @ts-nocheck -- imported as-is from the original project (written for a looser TypeScript config)
+import { compareEntryDesc } from '../../utils/entrySort';
 import React, { useState, useRef } from 'react';
 import { ProductionProductRow } from './ProductionProductRow';
 import { Button } from '@/components/ui/button';
@@ -205,7 +206,7 @@ export const ProductionManagementView: React.FC = () => {
         (b.karigarName && b.karigarName.toLowerCase().includes(q))
       );
     })
-    .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+    .sort(compareEntryDesc);
 
   const totalBoxesProduced = productionBatches.reduce(
     (sum, b) => sum + (b.quantityProduced || 0),

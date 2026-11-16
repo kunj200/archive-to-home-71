@@ -1,4 +1,5 @@
 // @ts-nocheck -- imported as-is from the original project (written for a looser TypeScript config)
+import { compareEntryDesc } from '../../utils/entrySort';
 import { calculatePurchaseTotals } from '../../utils/purchaseTotals';
 import React, { useState } from 'react';
 import { useData } from '../../context/DataContext';
@@ -555,7 +556,7 @@ export const RawMaterialPurchaseView: React.FC = () => {
         itemNames.includes(q)
       );
     })
-    .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+    .sort(compareEntryDesc);
 
   const totalSpent = purchases.reduce((sum, p) => sum + (p.totalAmount || 0), 0);
   const totalBalanceDue = purchases.reduce((sum, p) => sum + (p.balanceDue || 0), 0);
