@@ -80,10 +80,10 @@
 
 # Fast atomic edit saves and stable invoice order
 
-- [ ] Remove avoidable edit-time reads and duplicate post-save refreshes while retaining atomic stock/payment safeguards.
-- [ ] Keep Save single-click with clear pending, success and failure states that always release the form.
-- [ ] Preserve original invoice createdAt and latest-original-entry-first ordering after edits.
-- [ ] Test full and payment-only invoice editing with temporary records; clean up only test data and verify genuine records unchanged.
+- [x] Remove avoidable edit-time reads and duplicate post-save refreshes while retaining atomic stock/payment safeguards.
+- [x] Keep Save single-click with clear pending, success and failure states that always release the form.
+- [x] Preserve original invoice createdAt and latest-original-entry-first ordering after edits.
+- [x] Test full and payment-only invoice editing with temporary records; clean up only test data and verify genuine records unchanged.
 
 # Google sign-in reliability
 
