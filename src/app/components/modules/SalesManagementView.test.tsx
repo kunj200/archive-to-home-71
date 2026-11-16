@@ -102,6 +102,7 @@ describe('SalesManagementView sweet box product name display', () => {
 
     expect(select.value).toBe('box-2');
     expect(select.selectedOptions[0]?.textContent).toContain('2 KG Sweet Box');
-    expect(screen.getByText('₹16,000')).toBeTruthy();
+    expect(screen.getAllByDisplayValue('32').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('₹16,000').length).toBeGreaterThan(0);
   });
 });
