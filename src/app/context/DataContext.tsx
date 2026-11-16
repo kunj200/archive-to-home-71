@@ -17,7 +17,7 @@ import {
 } from '../lib/docstore';
 import { db, handleFirestoreError, OperationType } from '../lib/docstore';
 import { fingerprintSaveRequest } from '../utils/saveRequest';
-import { planSupplierPaymentEdit } from '../utils/supplierPaymentEdit';
+import { planSupplierPaymentDelete, planSupplierPaymentEdit } from '../utils/supplierPaymentEdit';
 import { useAuth } from './AuthContext';
 import {
   Material,
@@ -1312,91 +1312,60 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const deleteSupplierPayment = async (paymentId: string, reason: string = 'Payment deleted by user') => {
     if (!user) throw new Error('User not authenticated');
-    const existing = supplierPayments.find((p) => p.id === paymentId);
-    if (!existing) return;
+    const existing = supplierPayments.find((payment) => payment.id === paymentId);
+    if (!existing) throw new Error('Payment record not found. Refresh before deleting.');
+    const supplier = suppliers.find((candidate) => candidate.id === existing.supplierId);
+    if (!supplier) throw new Error('Supplier record not found. Refresh before deleting.');
 
-    const supp = suppliers.find((s) => s.id === existing.supplierId);
     const now = new Date().toISOString();
+    const plan = planSupplierPaymentDelete({
+      existing,
+      reason,
+      now,
+      deletedBy: user.email || user.uid,
+      supplier,
+      purchases,
+      supplierPayments,
+    });
     const batch = writeBatch(db);
 
-    // 1. Reverse from allocated purchase bills if any
-    if (existing.allocatedBills && existing.allocatedBills.length > 0) {
-      for (const alloc of existing.allocatedBills) {
-        const pur = purchases.find((p) => p.id === alloc.purchaseId);
-        if (pur) {
-          const curPays = (pur.payments || []).filter(
-            (p) => !(p.date === existing.date && Math.abs(p.amount - alloc.allocatedAmount) < 0.001)
-          );
-          const curDiscs = (pur.settlementDiscounts || []).filter(
-            (d) => !(d.date === existing.date && Math.abs(d.amount - (alloc.settlementDiscount || 0)) < 0.001)
-          );
-          const billPayable = pur.finalPayable || pur.totalAmount;
-          const newPaid = Math.max(0, (pur.amountPaid || 0) - alloc.allocatedAmount);
-          const newDiscTotal = Math.max(0, (pur.settlementDiscountTotal || 0) - (alloc.settlementDiscount || 0));
-          const newDue = Math.max(0, billPayable - newPaid - newDiscTotal);
-
-          batch.update(doc(db, 'purchases', alloc.purchaseId), {
-            amountPaid: newPaid,
-            settlementDiscountTotal: newDiscTotal,
-            balanceDue: newDue,
-            paymentStatus: newDue <= 0 ? 'PAID' : (newPaid > 0 ? 'PARTIAL' : 'CREDIT'),
-            payments: curPays,
-            settlementDiscounts: curDiscs,
-            updatedAt: now,
-          });
-        }
-      }
-    } else if (existing.purchaseId) {
-      const pur = purchases.find((p) => p.id === existing.purchaseId);
-      if (pur) {
-        const curPays = (pur.payments || []).filter(
-          (p) => !(p.date === existing.date && Math.abs(p.amount - existing.amount) < 0.001)
-        );
-        const curDiscs = (pur.settlementDiscounts || []).filter(
-          (d) => !(d.date === existing.date && Math.abs(d.amount - (existing.settlementDiscount || 0)) < 0.001)
-        );
-        const billPayable = pur.finalPayable || pur.totalAmount;
-        const newPaid = Math.max(0, (pur.amountPaid || 0) - existing.amount);
-        const newDiscTotal = Math.max(0, (pur.settlementDiscountTotal || 0) - (existing.settlementDiscount || 0));
-        const newDue = Math.max(0, billPayable - newPaid - newDiscTotal);
-
-        batch.update(doc(db, 'purchases', existing.purchaseId), {
-          amountPaid: newPaid,
-          settlementDiscountTotal: newDiscTotal,
-          balanceDue: newDue,
-          paymentStatus: newDue <= 0 ? 'PAID' : (newPaid > 0 ? 'PARTIAL' : 'CREDIT'),
-          payments: curPays,
-          settlementDiscounts: curDiscs,
-          updatedAt: now,
-        });
-      }
+    // The original payment, supplier and bill snapshots must still match. This
+    // prevents double-clicks or another session from reversing the same entry twice.
+    batch.check(doc(db, 'supplier_payments', paymentId), { equals: {
+      amount: existing.amount ?? null,
+      date: existing.date ?? null,
+      paymentMode: existing.paymentMode ?? null,
+      referenceNo: existing.referenceNo ?? null,
+      notes: existing.notes ?? null,
+      purchaseId: existing.purchaseId ?? null,
+      allocatedBills: existing.allocatedBills ?? null,
+      status: existing.status ?? null,
+      updatedAt: existing.updatedAt ?? null,
+    } });
+    batch.check(doc(db, 'suppliers', supplier.id), { equals: {
+      totalPaid: supplier.totalPaid ?? null,
+      balanceDue: supplier.balanceDue ?? null,
+      advanceBalance: supplier.advanceBalance ?? null,
+      totalDiscountsReceived: supplier.totalDiscountsReceived ?? null,
+    } });
+    for (const changed of plan.purchases) {
+      const original = purchases.find((purchase) => purchase.id === changed.id)!;
+      batch.check(doc(db, 'purchases', changed.id), { equals: {
+        amountPaid: original.amountPaid ?? null,
+        balanceDue: original.balanceDue ?? null,
+        settlementDiscountTotal: original.settlementDiscountTotal ?? null,
+        payments: original.payments ?? null,
+        settlementDiscounts: original.settlementDiscounts ?? null,
+      } });
     }
 
-    // 2. Reverse from supplier balances
-    if (supp) {
-      const curDue = supp.balanceDue || 0;
-      const curPaid = supp.totalPaid || 0;
-      const curDiscs = supp.totalDiscountsReceived || 0;
-      const curAdv = supp.advanceBalance || 0;
-
-      if (existing.isAdvance) {
-        batch.update(doc(db, 'suppliers', supp.id), {
-          totalPaid: Math.max(0, curPaid - existing.amount),
-          advanceBalance: Math.max(0, curAdv - existing.amount),
-          updatedAt: now,
-        });
-      } else {
-        batch.update(doc(db, 'suppliers', supp.id), {
-          totalPaid: Math.max(0, curPaid - existing.amount),
-          totalDiscountsReceived: Math.max(0, curDiscs - (existing.settlementDiscount || 0)),
-          balanceDue: curDue + existing.amount + (existing.settlementDiscount || 0),
-          updatedAt: now,
-        });
-      }
+    // Retain the same document as an inactive audit record. It is excluded from
+    // the statement and summaries; no new payment or ledger document is created.
+    batch.set(doc(db, 'supplier_payments', paymentId), plan.payment);
+    for (const changed of plan.purchases) {
+      batch.update(doc(db, 'purchases', changed.id), changed.data);
     }
-
-    // 3. Delete from supplier_payments
-    batch.delete(doc(db, 'supplier_payments', paymentId));
+    batch.update(doc(db, 'suppliers', supplier.id), plan.supplier);
 
     try {
       await batch.commit();

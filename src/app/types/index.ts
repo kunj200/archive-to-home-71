@@ -96,7 +96,7 @@ export interface Supplier {
 }
 
 export interface SupplierPaymentAudit {
-  action: 'EDIT' | 'CORRECTION' | 'REVERSAL';
+  action: 'EDIT' | 'CORRECTION' | 'REVERSAL' | 'DELETION';
   timestamp: string;
   previousAmount: number;
   newAmount: number;

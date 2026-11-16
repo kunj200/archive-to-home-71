@@ -339,3 +339,143 @@ export function planSupplierPaymentEdit(args: {
     },
   };
 }
+
+/**
+ * Soft-deletes the source payment so its complete audit trail remains available.
+ * The payment disappears from the active statement, while every linked bill is
+ * reversed once and supplier summaries are rebuilt from the remaining records.
+ */
+export function planSupplierPaymentDelete(args: {
+  existing: SupplierPayment;
+  reason: string;
+  now: string;
+  deletedBy?: string;
+  supplier: Supplier;
+  purchases: Purchase[];
+  supplierPayments: SupplierPayment[];
+}): SupplierPaymentEditPlan {
+  const { existing, supplier, purchases, supplierPayments, now } = args;
+  if (existing.status === 'REVERSED') throw new Error('This payment has already been deleted or reversed.');
+  if (existing.supplierId !== supplier.id) throw new Error('The payment does not belong to this supplier.');
+
+  const oldAmount = money(existing.amount || 0);
+  const oldDiscount = money(existing.settlementDiscount || 0);
+  const oldAllocations: Allocation[] = existing.allocatedBills?.length
+    ? existing.allocatedBills.map((allocation) => ({
+        ...allocation,
+        allocatedAmount: money(allocation.allocatedAmount || 0),
+        settlementDiscount: money(allocation.settlementDiscount || 0),
+      }))
+    : existing.purchaseId
+      ? [{
+          purchaseId: existing.purchaseId,
+          ...(existing.billNo ? { billNo: existing.billNo } : {}),
+          allocatedAmount: oldAmount,
+          settlementDiscount: oldDiscount,
+        }]
+      : [];
+
+  const working = new Map<string, Purchase>();
+  const changed = new Set<string>();
+  const touch = (id: string) => {
+    if (!working.has(id)) {
+      const original = purchases.find((purchase) => purchase.id === id);
+      if (!original) throw new Error(`Linked purchase bill ${id} was not found. No changes were saved.`);
+      working.set(id, {
+        ...original,
+        payments: (original.payments || []).map((entry) => ({ ...entry })),
+        settlementDiscounts: (original.settlementDiscounts || []).map((entry) => ({ ...entry })),
+      });
+    }
+    changed.add(id);
+    return working.get(id)!;
+  };
+
+  for (const allocation of oldAllocations) {
+    const purchase = touch(allocation.purchaseId);
+    if (allocation.allocatedAmount > 0) {
+      const index = matchingPaymentIndex(purchase, existing, allocation.allocatedAmount);
+      if (index < 0) {
+        throw new Error(`Original payment was not found in bill ${purchase.billNo || purchase.id}. No changes were saved.`);
+      }
+      purchase.payments!.splice(index, 1);
+      purchase.amountPaid = money((purchase.amountPaid || 0) - allocation.allocatedAmount);
+    }
+    if ((allocation.settlementDiscount || 0) > 0) {
+      const index = matchingDiscountIndex(purchase, existing, allocation.settlementDiscount!);
+      if (index < 0) {
+        throw new Error(`Original settlement discount was not found in bill ${purchase.billNo || purchase.id}. No changes were saved.`);
+      }
+      purchase.settlementDiscounts!.splice(index, 1);
+      purchase.settlementDiscountTotal = money((purchase.settlementDiscountTotal || 0) - allocation.settlementDiscount!);
+    }
+  }
+
+  const auditEntry: SupplierPaymentAudit = {
+    action: 'DELETION',
+    timestamp: now,
+    previousAmount: oldAmount,
+    newAmount: 0,
+    previousMode: existing.paymentMode,
+    newMode: 'DELETED',
+    previousDate: existing.date,
+    previousReferenceNo: existing.referenceNo || '',
+    ...(existing.purchaseId ? { previousPurchaseId: existing.purchaseId } : {}),
+    previousNotes: existing.notes || '',
+    reason: args.reason.trim() || 'Payment deleted by authorized user',
+    editedBy: args.deletedBy || 'unknown',
+  };
+  const payment: SupplierPayment = {
+    ...existing,
+    status: 'REVERSED',
+    createdAt: existing.createdAt,
+    updatedAt: now,
+    auditTrail: [...(existing.auditTrail || []), auditEntry],
+  };
+
+  const revisedPurchases = purchases.map((purchase) => working.get(purchase.id) || purchase);
+  const supplierBills = revisedPurchases.filter((purchase) => belongsToSupplier(purchase, supplier));
+  const billPayable = money(supplierBills.reduce((sum, purchase) => sum + payableOf(purchase), 0));
+  const billPaid = money(supplierBills.reduce((sum, purchase) => sum + (purchase.amountPaid || 0), 0));
+  const billDiscounts = money(supplierBills.reduce((sum, purchase) => sum + (purchase.settlementDiscountTotal || 0), 0));
+  const remainingPayments = supplierPayments.filter((candidate) => candidate.id !== existing.id);
+  let generalPaid = 0;
+  let generalDiscounts = 0;
+  let explicitAdvances = 0;
+  for (const candidate of remainingPayments) {
+    if (candidate.status === 'REVERSED' || candidate.supplierId !== supplier.id) continue;
+    if (candidate.isAdvance) {
+      explicitAdvances += candidate.amount || 0;
+    } else if (!candidate.purchaseId && !(candidate.allocatedBills && candidate.allocatedBills.length > 0)) {
+      generalPaid += candidate.amount || 0;
+      generalDiscounts += candidate.settlementDiscount || 0;
+    }
+  }
+  generalPaid = money(generalPaid);
+  generalDiscounts = money(generalDiscounts);
+  explicitAdvances = money(explicitAdvances);
+  const netDue = money((supplier.openingBalance || 0) + billPayable - billPaid - billDiscounts - generalPaid - generalDiscounts);
+
+  return {
+    payment,
+    purchases: [...changed].map((id) => {
+      const purchase = working.get(id)!;
+      return {
+        id,
+        data: {
+          ...recalculateBill(purchase),
+          payments: purchase.payments || [],
+          settlementDiscounts: purchase.settlementDiscounts || [],
+          updatedAt: now,
+        },
+      };
+    }),
+    supplier: {
+      totalPaid: money(billPaid + generalPaid + explicitAdvances),
+      totalDiscountsReceived: money(Math.max(0, (supplier.totalDiscountsReceived || 0) - oldDiscount)),
+      balanceDue: money(Math.max(0, netDue)),
+      advanceBalance: money(explicitAdvances + Math.max(0, -netDue)),
+      updatedAt: now,
+    },
+  };
+}
