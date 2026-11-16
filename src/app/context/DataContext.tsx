@@ -2335,13 +2335,21 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       await batch.commit();
       return saleId;
     } catch (err) {
+      const message = (err as any)?.message ?? String(err);
+      if ((isSaveConfirmationError(err) || message.includes('Batch already saved')) &&
+          await confirmSaleRequest(saleId, saveRequestId, saveRequestFingerprint, ['sales', 'products', 'stock_ledger', 'customers'])) {
+        return saleId;
+      }
+      if (isSaveConfirmationError(err)) handleFirestoreError(unconfirmedSaleError(), OperationType.WRITE, 'sales');
       handleFirestoreError(err, OperationType.WRITE, 'sales');
       throw err;
     }
   };
 
-  const updateSale = async (id: string, data: Partial<Sale>, reason: string) => {
+  const updateSale = async (id: string, data: Partial<Sale>, reason: string, submissionId?: string) => {
     if (!user) throw new Error('User not authenticated');
+    const saveRequestId = submissionId || createId();
+    const saveRequestFingerprint = fingerprintSaveRequest({ invoiceId: id, data, reason: reason.trim() });
 
     try {
       // The live snapshot avoids separate pre-save downloads. Exact preconditions below make
