@@ -134,7 +134,9 @@ describe('SalesManagementView edit saving', () => {
     fireEvent.click(confirm);
     fireEvent.click(confirm);
     expect(updateSale).toHaveBeenCalledTimes(1);
-    expect(screen.getByRole('button', { name: 'Saving...' })).toBeDisabled();
+    const savingButtons = screen.getAllByRole('button', { name: 'Saving...' });
+    expect(savingButtons).toHaveLength(2);
+    savingButtons.forEach((button) => expect(button).toBeDisabled());
 
     finish();
     await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Invoice KP-01 updated successfully.'));
