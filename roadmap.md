@@ -112,6 +112,13 @@
 - [x] Atomically recalculate supplier summaries, bill outstanding and statement running balances without duplicate ledger entries.
 - [x] Add focused deletion/audit tests and verify both browser workflows using only marked temporary records, then clean them up and confirm genuine data is unchanged.
 
+# Historical production reset
+
+- [x] Back up and verify current production batches, production lines, linked stock-ledger entries, BOMs and inventory snapshots.
+- [x] Test the approved production, sales, purchase, wastage and final-stock targets against current records and the historical timeline.
+- [x] Confirm through a complete offline transaction simulation that Folding and Patti balances and ledger history can be preserved.
+- [ ] Execute the atomic reset after the owner confirms the MB-02 source date, the −1 PCS MB-02 stock correction, and leaving 4 Laddu/2 Pasty batches untouched.
+
 # Supplier payment stale-total repair
 
 - [x] Audit MB-05, its embedded payment entries, linked supplier payments and supplier totals without changing genuine records.
