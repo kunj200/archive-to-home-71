@@ -3,6 +3,7 @@ import React, { useState, useMemo } from 'react';
 import { useData } from '../../context/DataContext';
 import { formatINR, formatIndianNumber, formatDate, getTodayDate } from '../../utils/formatters';
 import { Material, Product, MaterialCategory, UnitType } from '../../types';
+import { isReadyMadeProduct } from '../../utils/productSourcing';
 import {
   getMasterItemReferenceImpact,
   type MasterItemType,
@@ -692,7 +693,7 @@ export const ProductMasterView: React.FC = () => {
                               : 'bg-indigo-100 text-indigo-900'
                           }`}
                         >
-                          {item.itemType === 'MATERIAL' ? 'Raw Material' : 'Ready Box'}
+                          {item.itemType === 'MATERIAL' ? 'Raw Material' : isReadyMadeProduct(item.rawItem as Product) ? 'Ready-made / Purchased' : 'Manufactured Box'}
                         </span>
                       </td>
 

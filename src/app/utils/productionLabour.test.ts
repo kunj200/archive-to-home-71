@@ -39,4 +39,17 @@ describe('product-based production labour', () => {
     const batch = { productId: 'old-product', quantityProduced: 1000, labourRatePerUnit: 1, totalLabourCost: 1000 } as any;
     expect(resolveProductionLabourRate(product, bom(0.5), batch)).toBe(0.5);
   });
+
+  it.each([
+    ['2 KG Box', 1],
+    ['1 KG Sweet Box', 1],
+    ['1/2 KG Box', 1],
+    ['1/4 KG Box', 0.4],
+  ])('enforces the fixed rate for %s even if an old BOM differs', (name, rate) => {
+    expect(configuredProductLabourRate({ ...product, name }, bom(9))).toBe(rate);
+  });
+
+  it('gives ready-made products no manufacturing labour', () => {
+    expect(configuredProductLabourRate({ ...product, name: '4 Laddu Box' }, bom(2))).toBe(0);
+  });
 });

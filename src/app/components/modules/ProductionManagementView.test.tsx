@@ -94,6 +94,21 @@ describe('ProductionManagementView worker dropdown', () => {
     expect(recordProductionBatch).not.toHaveBeenCalled();
   });
 
+  it('excludes ready-made products from new production but preserves them on historical batch edits', () => {
+    const ready = { ...product, id: 'ready-4-laddu', name: '4 Laddu Box', size: '4 Laddu', sourcingType: 'READY_MADE' };
+    const historical = { ...existingBatch, id: 'batch-ready', batchNumber: 'BATCH-READY', productId: ready.id, productName: '4 Laddu Box (4 Laddu)' };
+    mockData({ products: [product, ready] });
+    render(<ProductionManagementView />);
+    fireEvent.click(screen.getByRole('button', { name: /Start Production/ }));
+    expect(screen.queryByRole('option', { name: /4 Laddu Box/ })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /Cancel/ }));
+    cleanup();
+    mockData({ products: [product, ready], productionBatches: [historical] });
+    render(<ProductionManagementView />);
+    fireEvent.click(screen.getByRole('button', { name: 'Edit batch BATCH-READY' }));
+    expect(screen.getByRole('option', { name: /4 Laddu Box/ })).toBeTruthy();
+  });
+
   it('explains how to proceed when no active workers exist and prevents saving', () => {
     mockData({ workers: [workers[2]] });
     render(<ProductionManagementView />);

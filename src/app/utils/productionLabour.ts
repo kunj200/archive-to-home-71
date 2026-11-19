@@ -1,4 +1,5 @@
 import { BOM, Product, ProductionBatch } from '../types';
+import { fixedManufacturingLabourRate } from './productSourcing';
 
 type LabourProduct = Product & { labourCostPerUnit?: number };
 
@@ -7,6 +8,8 @@ const validRate = (value: unknown): value is number =>
 
 /** The product/BOM setting is the only configured production labour rate. Zero is valid. */
 export function configuredProductLabourRate(product?: LabourProduct, bom?: BOM): number {
+  const fixed = fixedManufacturingLabourRate(product, bom);
+  if (fixed !== null) return fixed;
   const configured = bom?.labourCostPerUnit ?? product?.labourCostPerUnit;
   return validRate(configured) ? configured : 0;
 }

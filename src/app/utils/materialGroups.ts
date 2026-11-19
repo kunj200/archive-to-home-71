@@ -1,4 +1,4 @@
-export type MaterialLike = { id: string; name: string; unit?: string; isPatti?: boolean; currentStock?: number; size?: string };
+export type MaterialLike = { id: string; name: string; unit?: string; sellingUnit?: string; isPatti?: boolean; currentStock?: number; size?: string; sourcingType?: 'MANUFACTURED' | 'READY_MADE' };
 
 export const MATERIAL_GROUPS = [
   { key: 'BOTTOM', label: 'Bottom', word: 'bottom', sizes: ['2 KG', '1 KG', '1/2 KG', '1/4 KG'] },

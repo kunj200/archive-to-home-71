@@ -1,6 +1,7 @@
 import type { BOM, Product, ProductionBatch, ProductionLine } from '../types';
 import { configuredProductLabourRate, calculateProductionLabour } from './productionLabour';
 import { toStockUnits, planConsumptionEdit, originalProductionConsumption, type ConsumptionMaterial, type ProductionStockLedger } from './productionEdit';
+import { isReadyMadeProduct } from './productSourcing';
 
 export function productionLines(batch: ProductionBatch): ProductionLine[] {
   return batch.lines?.length ? batch.lines : [{ ...batch, id: `${batch.id}:legacy` }];
@@ -36,7 +37,7 @@ export function summarizeProduction(lines: ProductionLine[]) {
 }
 
 export function buildProductionLine(product: Product, bom: BOM | undefined, quantity: number, inventory: (ConsumptionMaterial & { avgRate?: number; ratePerKg?: number; ratePerPiece?: number; materialRole?: string })[], saved?: ProductionLine): ProductionLine {
-  const recipe = bom?.items.length ? bom.items.map(m => ({ ...m, quantity: Math.round(m.quantityNeeded * (bom.batchBaseQty > 0 ? quantity / bom.batchBaseQty : 1) * 100) / 100 })) : [
+  const recipe = isReadyMadeProduct(product) && !saved ? [] : bom?.items.length ? bom.items.map(m => ({ ...m, quantity: Math.round(m.quantityNeeded * (bom.batchBaseQty > 0 ? quantity / bom.batchBaseQty : 1) * 100) / 100 })) : [
     { materialId: product.bottomMaterialId, role: 'BOTTOM', quantity: (product.bottomQty || 1) * quantity },
     { materialId: product.foldingMaterialId, role: 'FOLDING', quantity: (product.foldingQty || 1) * quantity },
     { materialId: product.pattiMaterialId, role: 'PATTI', quantity: (product.pattiQty || 1) * quantity },
@@ -55,8 +56,15 @@ export function buildProductionLine(product: Product, bom: BOM | undefined, quan
   return { id: saved?.id || crypto.randomUUID(), productId: product.id, productName: `${product.name} (${product.size})`, ...(bom ? { bomId: bom.id } : {}), quantityProduced: quantity, labourRatePerUnit: rate, totalLabourCost: labour, totalMaterialCost: materialCost, unitCost: quantity > 0 ? (materialCost + labour) / quantity : 0, materialsConsumed };
 }
 
-export function planMultiProduction(old: ProductionBatch | undefined, lines: ProductionLine[], ledger: ProductionStockLedger[], inventory: ConsumptionMaterial[], products: { id: string; name: string; currentStock: number }[]) {
+export function planMultiProduction(old: ProductionBatch | undefined, lines: ProductionLine[], ledger: ProductionStockLedger[], inventory: ConsumptionMaterial[], products: { id: string; name: string; currentStock: number; size?: string; sourcingType?: 'MANUFACTURED' | 'READY_MADE' }[]) {
   validateProductionLines(lines);
+  const historicalProductIds = new Set(old ? productionLines(old).map(line => line.productId) : []);
+  for (const line of lines) {
+    const product = products.find(candidate => candidate.id === line.productId);
+    if (isReadyMadeProduct(product) && !historicalProductIds.has(line.productId)) {
+      throw new Error(`${product?.name || line.productName} is ready-made finished goods. Record its purchase instead of a production batch.`);
+    }
+  }
   const consumed = new Map<string, number>();
   for (const line of lines) for (const [id, quantity] of toStockUnits(line.materialsConsumed || [], inventory)) consumed.set(id, (consumed.get(id) || 0) + quantity);
   const previous = old ? originalProductionConsumption(old, ledger, inventory) : new Map<string, number>();

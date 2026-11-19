@@ -65,6 +65,15 @@ describe('multi-product calculations', () => {
     expect(20 + (p.finishedDeltas.get('p1') || 0)).toBe(-30);
     expect(p.finishedShortages).toEqual([{id:'p1',name:'Box 1',shortBy:30}]);
   });
+  it('blocks new ready-made production while retaining an existing historical ready-made batch', () => {
+    const ready = { id: 'ready', name: '4 Laddu Box', size: '4 Laddu', currentStock: 400, sourcingType: 'READY_MADE' } as any;
+    const line = buildProductionLine(ready, undefined, 100, materials);
+    expect(line.materialsConsumed).toEqual([]);
+    expect(line.totalLabourCost).toBe(0);
+    expect(() => planMultiProduction(undefined, [line], [], materials, [...products, ready])).toThrow('Record its purchase instead');
+    const old = { ...parent([line]), id: 'historical-ready', productId: ready.id, lines: [line] };
+    expect(() => planMultiProduction(old, [line], [], materials, [...products, ready])).not.toThrow();
+  });
   it('keeps legacy single-product snapshots and saved historical labour intact', () => {
     const legacy = {...parent(), lines:undefined, quantityProduced:100, totalLabourCost:50};
     const snapshot = JSON.stringify(legacy);
@@ -144,6 +153,16 @@ describe('atomic production persistence', () => {
     expect(boxEntries).toHaveLength(1);
     expect(boxEntries[0]).toMatchObject({ type: 'IN', quantity: 50, balanceAfter: -30, productionBatchId: 'batch' });
     expect(e.store.get('production_batches/batch').quantityProduced).toBe(250);
+  });
+  it('enforces the fixed standard-box labour rate inside the atomic save', async () => {
+    const standard = { ...products[0], name: '1 KG Sweet Box' };
+    const e = environment(initial());
+    e.env.products = [standard, ...products.slice(1)];
+    e.store.set('products/p1', standard);
+    const line = { ...buildProductionLine(standard, recipes[0], 100, materials), labourRatePerUnit: 9, totalLabourCost: 900 };
+    await saveProductionTransaction(e.env, { ...parent([line]), lines: [line] });
+    expect(e.store.get('production_batches/test-1').labourRatePerUnit).toBe(1);
+    expect(e.store.get('production_batches/test-1').totalLabourCost).toBe(100);
   });
   it('rejects an existing batch number before attempting a commit', async () => {
     const e = environment(initial()); e.env.productionBatches = [parent()] as any;

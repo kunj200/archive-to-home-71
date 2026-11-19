@@ -1,13 +1,21 @@
 import type { ProductionBatch, ProductionLine } from '../types';
 import { productionLines, planMultiProduction, summarizeProduction } from './multiProduction';
 import { findProductionMaterialLedger, findProductionBoxLedger } from './productionEdit';
+import { fixedManufacturingLabourRate } from './productSourcing';
+import { calculateProductionLabour } from './productionLabour';
 
 /** One RPC commit contains the parent, linked lines, every stock increment and every ledger. */
 export async function saveProductionTransaction(env: any, data: any, old?: ProductionBatch) {
   const { inventoryItems, products, stockLedger, productionBatches, userId, batch, ref, increment, createId } = env;
   const id = old?.id || createId();
   if (productionBatches.some((b: ProductionBatch) => b.id !== id && b.batchNumber === data.batchNumber)) throw new Error('Batch number already exists. Choose a unique batch number.');
-  const lines: ProductionLine[] = data.lines;
+  const historicalProductIds = new Set(old ? productionLines(old).map(line => line.productId) : []);
+  const lines: ProductionLine[] = data.lines.map((line: ProductionLine) => {
+    const product = products.find((candidate: any) => candidate.id === line.productId);
+    const fixedRate = fixedManufacturingLabourRate(product);
+    if (fixedRate === null || historicalProductIds.has(line.productId)) return line;
+    return { ...line, labourRatePerUnit: fixedRate, totalLabourCost: calculateProductionLabour(fixedRate, line.quantityProduced) };
+  });
   for (const line of lines) {
     if (!products.some((p: any) => p.id === line.productId)) throw new Error(`Product not found: ${line.productName}`);
     for (const m of line.materialsConsumed || []) {

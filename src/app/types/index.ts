@@ -154,6 +154,8 @@ export interface PurchaseItem {
   isPatti?: boolean;
   pattiCategory?: string;
   isUnallocatedPatti?: boolean;
+  itemType?: 'MATERIAL' | 'BOX';
+  isReadyMade?: boolean;
 }
 
 export interface Purchase {
@@ -224,6 +226,7 @@ export interface Product {
   estCost: number; // estimated production cost per piece
   hsnCode?: string;
   bomId?: string;
+  sourcingType?: 'MANUFACTURED' | 'READY_MADE';
   createdAt: string;
   updatedAt?: string;
 

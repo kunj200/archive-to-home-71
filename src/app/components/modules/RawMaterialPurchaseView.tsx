@@ -1,6 +1,7 @@
 // @ts-nocheck -- imported as-is from the original project (written for a looser TypeScript config)
 import { compareEntryDesc } from '../../utils/entrySort';
 import { calculatePurchaseTotals } from '../../utils/purchaseTotals';
+import { isReadyMadeProduct } from '../../utils/productSourcing';
 import React, { useState } from 'react';
 import { useData } from '../../context/DataContext';
 import { MaterialPicker } from '../purchase/MaterialPicker';
@@ -34,6 +35,7 @@ export const RawMaterialPurchaseView: React.FC = () => {
   const {
     purchases,
     materials,
+    products,
     suppliers,
     businessProfile,
     addMaterial,
@@ -43,6 +45,8 @@ export const RawMaterialPurchaseView: React.FC = () => {
     deletePurchase,
     recordSupplierPayment,
   } = useData();
+  const purchasableItems = [...materials, ...products.filter((product) => isReadyMadeProduct(product))];
+  const isReadyMadeItem = (id: string) => products.some((product) => product.id === id && isReadyMadeProduct(product));
 
   const [search, setSearch] = useState('');
   const [showAddModal, setShowAddModal] = useState(false);
@@ -263,12 +267,14 @@ export const RawMaterialPurchaseView: React.FC = () => {
   const handleLineChange = (index: number, field: keyof BillLine, val: any) => {
     const updated = [...lines];
     if (field === 'materialId') {
-      const mat = materials.find((m) => m.id === val);
+      const mat = purchasableItems.find((m) => m.id === val);
+      const readyMade = isReadyMadeProduct(mat);
+      const defaultRate = readyMade ? (mat?.purchaseRate ?? mat?.estCost ?? 0) : (mat?.avgRate || 2.5);
       updated[index].materialId = val;
       updated[index].materialName = mat?.name || '';
-      updated[index].unit = mat?.isPatti || mat?.category === 'PATTI' ? 'KG' : mat?.unit || 'PCS';
-      updated[index].rate = mat?.avgRate || 2.5;
-      updated[index].amount = Math.round(updated[index].quantity * (mat?.avgRate || 2.5) * 100) / 100;
+      updated[index].unit = readyMade ? 'PCS' : mat?.isPatti || mat?.category === 'PATTI' ? 'KG' : mat?.unit || mat?.sellingUnit || 'PCS';
+      updated[index].rate = defaultRate;
+      updated[index].amount = Math.round(updated[index].quantity * defaultRate * 100) / 100;
     } else if (field === 'quantity') {
       const q = typeof val === 'number' ? val : 0;
       updated[index].quantity = q;
@@ -316,13 +322,13 @@ export const RawMaterialPurchaseView: React.FC = () => {
   const multiBalanceDue = Math.max(0, multiGrandTotal - numPaid);
 
   // Single Item calculations
-  const selectedSingleMat = materials.find((m) => m.id === singleMatId);
+  const selectedSingleMat = purchasableItems.find((m) => m.id === singleMatId);
   const isSinglePatti = Boolean(
     selectedSingleMat?.isPatti ||
     selectedSingleMat?.category === 'PATTI' ||
     selectedSingleMat?.materialRole === 'PATTI'
   );
-  const singleUnit = isSinglePatti ? 'KG' : selectedSingleMat?.unit || 'PCS';
+  const singleUnit = isReadyMadeProduct(selectedSingleMat) ? 'PCS' : isSinglePatti ? 'KG' : selectedSingleMat?.unit || selectedSingleMat?.sellingUnit || 'PCS';
   const sQtyNum = typeof singleQty === 'number' ? singleQty : 0;
   const sRateNum = typeof singleRate === 'number' ? singleRate : 0;
   const singleSubtotal = sQtyNum * sRateNum;
@@ -412,6 +418,8 @@ export const RawMaterialPurchaseView: React.FC = () => {
         rate: l.rate,
         amount: l.amount,
         isPatti: l.unit === 'KG',
+        itemType: isReadyMadeItem(l.materialId) ? 'BOX' : 'MATERIAL',
+        isReadyMade: isReadyMadeItem(l.materialId),
       }));
 
       await recordMultiItemPurchase({
@@ -1618,11 +1626,12 @@ export const RawMaterialPurchaseView: React.FC = () => {
                       >
                         <div className="flex-1 w-full">
                           <MaterialPicker
-                            materials={materials}
+                            materials={purchasableItems}
                             value={line.materialId}
                             onChange={(id) => handleLineChange(idx, 'materialId', id)}
                             className="w-full px-2.5 py-2 rounded-lg border border-slate-300 text-xs font-semibold bg-white"
                           />
+                          {isReadyMadeItem(line.materialId) && <p className="mt-1 text-[11px] font-semibold text-emerald-800">Ready-made Finished Goods • Direct finished stock; no production, material consumption or labour.</p>}
                         </div>
 
                         <div className="w-full sm:w-28 flex items-center gap-1">
@@ -1802,18 +1811,20 @@ export const RawMaterialPurchaseView: React.FC = () => {
                 <div className="border border-slate-200 rounded-2xl p-3 bg-slate-50/70 space-y-3">
                   <div>
                     <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
-                      Raw Material Item *
+                      Purchase Item *
                     </label>
                     <MaterialPicker
-                      materials={materials}
+                      materials={purchasableItems}
                       value={singleMatId}
                       onChange={(id) => {
                         setSingleMatId(id);
-                        const m = materials.find((mat) => mat.id === id);
-                        if (m?.avgRate) setSingleRate(m.avgRate);
+                        const m = purchasableItems.find((mat) => mat.id === id);
+                        const readyMade = isReadyMadeProduct(m);
+                        setSingleRate(readyMade ? (m?.purchaseRate ?? m?.estCost ?? 0) : (m?.avgRate || ''));
                       }}
                       className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-semibold bg-white"
                     />
+                    {isReadyMadeItem(singleMatId) && <p className="mt-1 text-[11px] font-semibold text-emerald-800">Ready-made Finished Goods • Direct finished stock; no production, material consumption or labour.</p>}
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

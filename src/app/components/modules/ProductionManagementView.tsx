@@ -10,6 +10,7 @@ import { formatINR, formatIndianNumber, formatDate, getTodayDate } from '../../u
 import { ProductionBatch, ProductionLine } from '../../types';
 import { getActiveProductionWorkers, getSavedProductionWorkerId, getSelectedProductionWorker } from '../../utils/productionWorkers';
 import { calculateProductionLabour, resolveProductionLabourRate } from '../../utils/productionLabour';
+import { isReadyMadeProduct } from '../../utils/productSourcing';
 import { Factory, Plus, Search, Calendar, CheckCircle2, AlertCircle, AlertTriangle, ArrowRight, User, Edit2, Trash2 } from 'lucide-react';
 
 export const ProductionManagementView: React.FC = () => {
@@ -48,6 +49,8 @@ export const ProductionManagementView: React.FC = () => {
   const activeWorkers = getActiveProductionWorkers(workers);
   const selectedWorker = getSelectedProductionWorker(workers, karigarId);
   const hasUnavailableSavedWorker = Boolean(editingBatch && karigarId && karigarName && !selectedWorker);
+  const historicalProductIds = new Set(editingBatch ? productionLines(editingBatch).map(line => line.productId) : []);
+  const productionProducts = products.filter(product => !isReadyMadeProduct(product) || historicalProductIds.has(product.id));
 
   const [lines, setLines] = useState<ProductionLine[]>([]);
   const savingRef = useRef(false);
@@ -87,7 +90,8 @@ export const ProductionManagementView: React.FC = () => {
   let shortages = [];
   try { shortages = planMultiProduction(editingBatch || undefined, lines, stockLedger, inventoryItems, products).materialPlan.shortages; } catch {}
   const hasInsufficientStock = shortages.length > 0;
-  const invalidLines = !lines.length || lines.some(l => !l.productId || !(l.quantityProduced > 0)) || new Set(lines.map(l => l.productId)).size !== lines.length;
+  const hasNewReadyMadeLine = lines.some(line => isReadyMadeProduct(products.find(product => product.id === line.productId)) && !historicalProductIds.has(line.productId));
+  const invalidLines = !lines.length || hasNewReadyMadeLine || lines.some(l => !l.productId || !(l.quantityProduced > 0)) || new Set(lines.map(l => l.productId)).size !== lines.length;
   const availableForRow = (index: number, id: string, patti: boolean) => {
     const material = inventoryItems.find(x => x.id === id);
     let stock = (material?.currentStock || 0) + (restoredStock.get(id) || 0);
@@ -96,7 +100,7 @@ export const ProductionManagementView: React.FC = () => {
   };
 
   const handleOpenAdd = () => {
-    const defaultProdId = products[0]?.id || '';
+    const defaultProdId = productionProducts[0]?.id || '';
     setDate(getTodayDate());
     setBatchNumber(`BATCH-${new Date().getFullYear()}-${crypto.randomUUID().slice(0, 8)}`);
     setKarigarId('');
@@ -126,7 +130,10 @@ export const ProductionManagementView: React.FC = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (invalidLines || !qty) return;
+    if (invalidLines || !qty) {
+      if (hasNewReadyMadeLine) alert('Ready-made finished goods must be recorded through Purchase Entry, not Production.');
+      return;
+    }
 
     if (!selectedWorker) {
       alert(activeWorkers.length === 0
@@ -389,7 +396,7 @@ export const ProductionManagementView: React.FC = () => {
 
             <form onSubmit={handleSubmit} className="space-y-4 pt-4">
               <div className="space-y-5 min-w-0">
-                {lines.map((line, index) => <ProductionProductRow key={line.id} line={line} index={index} products={products} used={lines.map(l => l.productId)} inventory={inventoryItems} available={(id, patti) => availableForRow(index, id, patti)} onProduct={id => updateLine(index, id, line.quantityProduced)} onQuantity={q => updateLine(index, line.productId, q)} onDeduction={(i, q) => adjustLine(index, i, q)} removable={lines.length > 1} onRemove={() => setLines(current => current.filter((_, i) => i !== index))} />)}
+                {lines.map((line, index) => <ProductionProductRow key={line.id} line={line} index={index} products={productionProducts} used={lines.map(l => l.productId)} inventory={inventoryItems} available={(id, patti) => availableForRow(index, id, patti)} onProduct={id => updateLine(index, id, line.quantityProduced)} onQuantity={q => updateLine(index, line.productId, q)} onDeduction={(i, q) => adjustLine(index, i, q)} removable={lines.length > 1} onRemove={() => setLines(current => current.filter((_, i) => i !== index))} />)}
                 <Button type="button" variant="outline" className="w-full h-auto whitespace-normal py-3 text-primary" onClick={() => setLines(current => [...current, makeLine('', 1000)])}><Plus />+ Add Product / + प्रोडक्ट जोड़ें</Button>
               </div>
               <label className="block text-xs font-bold text-foreground">Production Date / तारीख<input className="mt-1 w-full min-w-0 rounded-lg border border-input bg-background px-3 py-2.5 text-sm" type="date" required value={date} onChange={e => setDate(e.target.value)} /></label>

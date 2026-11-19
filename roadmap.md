@@ -138,3 +138,10 @@
 - [x] Recalculate changed bills from their remaining embedded payment/discount entries instead of subtracting from stale cached totals.
 - [x] Recalculate supplier summaries from the same reconciled bill values during both edit and delete, without duplicate ledger entries.
 - [x] Add regression tests matching MB-05 and verify edit/delete browser flows using only marked temporary records, then clean up and compare the genuine-data fingerprint.
+
+# Ready-made products and fixed manufacturing labour
+
+- [x] Classified 2 Laddu Box, 4 Laddu Box and the existing Pastry/Pasty product as purchased ready-made finished goods; new production excludes them while historical batches remain editable and unchanged. Added 2 Laddu Box at zero stock with no ledger entry.
+- [x] Both purchase modes now add ready-made quantities directly to finished stock with BOX ledger entries and weighted average cost; sales continue using the existing direct finished-stock deduction, with no manufacturing labour or material consumption.
+- [x] Enforced exact manufacturing labour rates of ₹1.00 for 2 KG, 1 KG and 1/2 KG Boxes and ₹0.40 for 1/4 KG Box in new production and recipe editing, while preserving historical batch rates.
+- [x] Passed 146 focused/regression tests, typecheck and browser workflows for both purchase modes; temporary test records were removed and genuine purchase, sales, production and ledger fingerprints remained unchanged.

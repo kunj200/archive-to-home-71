@@ -1,5 +1,6 @@
 // @ts-nocheck -- imported as-is from the original project (written for a looser TypeScript config)
 import { recipeUnitAndCost } from '../../utils/pattiRecipe';
+import { fixedManufacturingLabourRate, isReadyMadeProduct } from '../../utils/productSourcing';
 import React, { useState } from 'react';
 import { useData } from '../../context/DataContext';
 import { formatINR, formatIndianNumber, UNIT_LABELS } from '../../utils/formatters';
@@ -19,6 +20,9 @@ export const ProductionBOMView: React.FC = () => {
   const [batchBaseQty, setBatchBaseQty] = useState<number>(1000);
   const [labourCostPerUnit, setLabourCostPerUnit] = useState<number | ''>(2.5);
   const [printingCostPerUnit, setPrintingCostPerUnit] = useState<number | ''>(1.5);
+  const recipeProducts = products.filter(product => !isReadyMadeProduct(product) || product.id === editingBOM?.productId);
+  const selectedProduct = products.find(product => product.id === productId);
+  const fixedLabourRate = fixedManufacturingLabourRate(selectedProduct);
   const [items, setItems] = useState<BOMItem[]>([
     {
       materialId: materials[0]?.id || '',
@@ -31,7 +35,7 @@ export const ProductionBOMView: React.FC = () => {
 
   const resetForm = () => {
     setBoxName('');
-    setProductId(products[0]?.id || '');
+    setProductId(products.find(product => !isReadyMadeProduct(product))?.id || '');
     setBatchBaseQty(1000);
     setLabourCostPerUnit(2.5);
     setPrintingCostPerUnit(1.5);
@@ -114,7 +118,7 @@ export const ProductionBOMView: React.FC = () => {
   );
   const materialCostPerBox =
     batchBaseQty > 0 ? totalMaterialCostForBatch / batchBaseQty : 0;
-  const labourNum = Number(labourCostPerUnit) || 0;
+  const labourNum = fixedLabourRate ?? (Number(labourCostPerUnit) || 0);
   const printNum = Number(printingCostPerUnit) || 0;
   const estimatedTotalCostPerBox =
     Math.round((materialCostPerBox + labourNum + printNum) * 100) / 100;
@@ -379,6 +383,8 @@ export const ProductionBOMView: React.FC = () => {
                       if (p && !boxName) {
                         setBoxName(`${p.name} (${p.size})`);
                       }
+                      const fixedRate = fixedManufacturingLabourRate(p);
+                      if (fixedRate !== null) setLabourCostPerUnit(fixedRate);
                     }}
                     className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs lg:text-sm font-semibold focus:ring-2 focus:ring-emerald-500 focus:outline-none bg-white"
                   >
@@ -388,7 +394,7 @@ export const ProductionBOMView: React.FC = () => {
                         {inventoryItems.find((item) => item.id === productId)?.name || 'Preserved master'} (Raw Material — retained recipe link)
                       </option>
                     )}
-                    {products.map((p) => (
+                    {recipeProducts.map((p) => (
                       <option key={p.id} value={p.id}>
                         {p.name} ({p.size})
                       </option>
@@ -417,16 +423,18 @@ export const ProductionBOMView: React.FC = () => {
                   <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
                     Labour Cost / Box (₹)
                   </label>
-                  <p className="mb-1.5 text-[10px] leading-relaxed text-slate-500">Used for production labour. Enter ₹0 for trading products; worker rates are not added.</p>
+                  <p className="mb-1.5 text-[10px] leading-relaxed text-slate-500">{fixedLabourRate !== null ? (isReadyMadeProduct(selectedProduct) ? 'Ready-made purchased goods: no manufacturing labour.' : 'Fixed standard-box manufacturing labour; worker rates are not added.') : 'Used for production labour. Enter ₹0 for trading products; worker rates are not added.'}</p>
                   <input
                     type="number"
                     step="any"
                     min="0"
-                    value={labourCostPerUnit}
+                    value={fixedLabourRate ?? labourCostPerUnit}
+                    readOnly={fixedLabourRate !== null}
+                    aria-readonly={fixedLabourRate !== null}
                     onChange={(e) =>
                       setLabourCostPerUnit(e.target.value === '' ? '' : Number(e.target.value))
                     }
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs lg:text-sm font-bold focus:ring-2 focus:ring-emerald-500 focus:outline-none"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs lg:text-sm font-bold focus:ring-2 focus:ring-emerald-500 focus:outline-none read-only:bg-slate-100 read-only:text-slate-600"
                   />
                 </div>
 

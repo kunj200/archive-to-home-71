@@ -47,6 +47,9 @@ import { saveProductionTransaction } from '../utils/productionTransaction';
 import { productionLines } from '../utils/multiProduction';
 import { calculateMaterialStockValue, calculatePurchaseCostState } from '../utils/inventoryCalculations';
 import { createMaterialWastagePlan, type MaterialWastageInput } from '../utils/materialWastage';
+import { automaticProductSourcing, fixedManufacturingLabourRate, isReadyMadeProduct, isReadyMadeProductName } from '../utils/productSourcing';
+import { calculateProductionLabour } from '../utils/productionLabour';
+import { calculateReadyMadePurchaseStock } from '../utils/readyMadePurchase';
 import { planCustomerReceipt } from '../utils/customerReceipts';
 import { hasSaleStockChanges, planSaleEdit } from '../utils/saleEdit';
 import {
@@ -561,27 +564,37 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       // 1. Add purchase bill
       batch.set(doc(db, 'purchases', purchaseId), newPurchase);
 
-      // 2. Increment material stock if single item specified
+      // Ready-made purchases increase finished stock; all other items retain raw-material logic.
       const materialId = data.materialId;
       const mat = materialId ? materials.find((m) => m.id === materialId) : undefined;
-      const isPattiOrConvertible = mat?.isPatti || mat?.category === 'PATTI' || data.isPattiPurchase;
+      const readyMadeProduct = materialId ? products.find((p) => p.id === materialId && isReadyMadeProduct(p)) : undefined;
+      const isPattiOrConvertible = !readyMadeProduct && (mat?.isPatti || mat?.category === 'PATTI' || data.isPattiPurchase);
 
       const stockIncrement = data.quantity ?? 0;
-      const currentStock = mat ? (mat.currentStock || 0) : 0;
-      const newStock = currentStock + stockIncrement;
       const purchaseRate = data.rate ?? 0;
-
-      // Rate calculation (rate per KG for Patti, or direct unit rate for others)
-      const updatedAvgRate = newStock > 0
+      const readyMadeState = readyMadeProduct
+        ? calculateReadyMadePurchaseStock(readyMadeProduct, stockIncrement, purchaseRate)
+        : undefined;
+      const currentStock = readyMadeState?.currentStock ?? (mat ? (mat.currentStock || 0) : 0);
+      const newStock = readyMadeState?.newStock ?? currentStock + stockIncrement;
+      const updatedAvgRate = readyMadeState?.updatedAvgRate ?? (newStock > 0
         ? ((currentStock * (mat?.avgRate ?? purchaseRate)) + (stockIncrement * purchaseRate)) / newStock
-        : purchaseRate;
+        : purchaseRate);
 
       if (materialId) {
+        if (!mat && !readyMadeProduct) throw new Error('Selected purchase item was not found. No stock was changed.');
         const matUpdate: Record<string, any> = {
           currentStock: increment(stockIncrement),
-          avgRate: Math.round(updatedAvgRate * 1000) / 1000,
           updatedAt: new Date().toISOString(),
         };
+
+        if (readyMadeProduct) {
+          matUpdate.estCost = updatedAvgRate;
+          matUpdate.purchaseRate = purchaseRate;
+          matUpdate.sourcingType = 'READY_MADE';
+        } else {
+          matUpdate.avgRate = Math.round(updatedAvgRate * 1000) / 1000;
+        }
 
         if (isPattiOrConvertible) {
           matUpdate.unit = 'KG';
@@ -594,25 +607,26 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
           }
         }
 
-        batch.update(doc(db, 'materials', materialId), matUpdate);
+        batch.update(doc(db, readyMadeProduct ? 'products' : 'materials', materialId), matUpdate);
 
-        // 3. Add to stock ledger
         const ledgerId = createId();
         const ledgerEntry: StockLedger = {
           id: ledgerId,
           userId: user.uid,
-          itemType: 'MATERIAL',
+          itemType: readyMadeProduct ? 'BOX' : 'MATERIAL',
           itemId: materialId,
-          itemName: data.materialName || mat?.name || 'Raw Material',
+          itemName: data.materialName || readyMadeProduct?.name || mat?.name || 'Purchase Item',
           date: data.date,
           type: 'IN',
           quantity: stockIncrement,
-          unit: isPattiOrConvertible ? 'KG' : (mat?.unit || data.unit || 'PCS'),
+          unit: readyMadeProduct ? 'PCS' : isPattiOrConvertible ? 'KG' : (mat?.unit || data.unit || 'PCS'),
           balanceAfter: newStock,
           referenceNo: data.billNo || purchaseId,
-          notes: isPattiOrConvertible
-            ? `Patti purchase: ${stockIncrement} KG @ ₹${purchaseRate}/KG from ${data.vendorName || ''}${data.piecesPerKgUsed ? ` (${data.piecesPerKgUsed} pcs/kg yield)` : ''}`
-            : `Purchase from ${data.vendorName || ''} @ ₹${purchaseRate}/${data.unit || 'PCS'}`,
+          notes: readyMadeProduct
+            ? `Ready-made finished goods purchase from ${data.vendorName || ''} @ ₹${purchaseRate}/PCS`
+            : isPattiOrConvertible
+              ? `Patti purchase: ${stockIncrement} KG @ ₹${purchaseRate}/KG from ${data.vendorName || ''}${data.piecesPerKgUsed ? ` (${data.piecesPerKgUsed} pcs/kg yield)` : ''}`
+              : `Purchase from ${data.vendorName || ''} @ ₹${purchaseRate}/${data.unit || 'PCS'}`,
           createdAt: new Date().toISOString(),
         };
         batch.set(doc(db, 'stock_ledger', ledgerId), ledgerEntry);
@@ -780,9 +794,41 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const batch = writeBatch(db);
       batch.set(doc(db, 'purchases', purchaseId), newPurchase);
       const workingMaterials = new Map(materials.map((material) => [material.id, material]));
+      const workingProducts = new Map(products.map((product) => [product.id, product]));
 
-      // Carry running quantity and cost forward when a bill repeats a material.
+      // Carry running quantity and cost forward when a bill repeats an item.
       for (const item of data.items) {
+        const readyMadeProduct = workingProducts.get(item.materialId);
+        if (readyMadeProduct) {
+          if (!isReadyMadeProduct(readyMadeProduct)) throw new Error(`${readyMadeProduct.name} is manufactured and cannot be entered as a ready-made purchase.`);
+          const costState = calculateReadyMadePurchaseStock(readyMadeProduct, item.quantity, item.rate);
+          batch.update(doc(db, 'products', item.materialId), {
+            currentStock: increment(item.quantity),
+            estCost: costState.updatedAvgRate,
+            purchaseRate: item.rate,
+            sourcingType: 'READY_MADE',
+            updatedAt: new Date().toISOString(),
+          });
+          workingProducts.set(item.materialId, { ...readyMadeProduct, currentStock: costState.newStock, estCost: costState.updatedAvgRate });
+          const ledgerId = createId();
+          const ledgerEntry: StockLedger = {
+            id: ledgerId,
+            userId: user.uid,
+            itemType: 'BOX',
+            itemId: item.materialId,
+            itemName: item.materialName,
+            date: data.date,
+            type: 'IN',
+            quantity: item.quantity,
+            unit: 'PCS',
+            balanceAfter: costState.newStock,
+            referenceNo: data.billNo,
+            notes: `Ready-made finished goods Purchase Bill #${data.billNo} from ${data.vendorName} @ ₹${item.rate}/PCS`,
+            createdAt: new Date().toISOString(),
+          };
+          batch.set(doc(db, 'stock_ledger', ledgerId), ledgerEntry);
+          continue;
+        }
         const mat = workingMaterials.get(item.materialId);
         const isPattiOrConvertible =
           mat?.isPatti ||
@@ -1604,6 +1650,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const id = createId();
     const newProduct: Product = {
       ...data,
+      sourcingType: automaticProductSourcing(data.name, data.sourcingType),
       id,
       userId: user.uid,
       createdAt: new Date().toISOString(),
@@ -1641,8 +1688,12 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const updateProduct = async (id: string, data: Partial<Product>) => {
     if (!user) throw new Error('User not authenticated');
     try {
+      const existing = products.find((product) => product.id === id);
       await updateDoc(doc(db, 'products', id), {
         ...data,
+        sourcingType: data.name && isReadyMadeProductName(data.name)
+          ? 'READY_MADE'
+          : data.sourcingType ?? existing?.sourcingType ?? 'MANUFACTURED',
         updatedAt: new Date().toISOString(),
       });
     } catch (err) {
@@ -1793,9 +1844,13 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
   ) => {
     if (!user) throw new Error('User not authenticated');
     if (data.lines?.length) return saveProductionTransaction({ inventoryItems, products, stockLedger, productionBatches, userId: user.uid, batch: writeBatch(db), ref: (col, id) => doc(db, col, id), increment, createId, getInventoryCollection }, data);
+    const legacyProduct = products.find(product => product.id === data.productId);
+    if (isReadyMadeProduct(legacyProduct)) throw new Error(`${legacyProduct?.name || data.productName} is ready-made finished goods. Record its purchase instead of a production batch.`);
+    const fixedLegacyRate = fixedManufacturingLabourRate(legacyProduct);
     const batchId = createId();
     const newBatch: ProductionBatch = {
       ...data,
+      ...(fixedLegacyRate !== null ? { labourRatePerUnit: fixedLegacyRate, totalLabourCost: calculateProductionLabour(fixedLegacyRate, data.quantityProduced) } : {}),
       id: batchId,
       userId: user.uid,
       createdAt: new Date().toISOString(),
@@ -1980,6 +2035,11 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (productionEditsInFlight.current.has(id)) return; // ignore repeated Save clicks
     const old = productionBatches.find((b) => b.id === id);
     if (!old) throw new Error('Production batch not found');
+    const historicalProductIds = new Set(productionLines(old).map(line => line.productId));
+    const legacyProduct = products.find(product => product.id === data.productId);
+    if (!data.lines?.length && isReadyMadeProduct(legacyProduct) && !historicalProductIds.has(data.productId)) {
+      throw new Error(`${legacyProduct?.name || data.productName} is ready-made finished goods. Record its purchase instead of a production batch.`);
+    }
     if (data.lines?.length) {
       productionEditsInFlight.current.add(id);
       try { await saveProductionTransaction({ inventoryItems, products, stockLedger, productionBatches, userId: user.uid, batch: writeBatch(db), ref: (col, id) => doc(db, col, id), increment, createId, getInventoryCollection }, data, old); return; }
