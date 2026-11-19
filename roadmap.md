@@ -145,3 +145,9 @@
 - [x] Both purchase modes now add ready-made quantities directly to finished stock with BOX ledger entries and weighted average cost; sales continue using the existing direct finished-stock deduction, with no manufacturing labour or material consumption.
 - [x] Enforced exact manufacturing labour rates of ₹1.00 for 2 KG, 1 KG and 1/2 KG Boxes and ₹0.40 for 1/4 KG Box in new production and recipe editing, while preserving historical batch rates.
 - [x] Passed 146 focused/regression tests, typecheck and browser workflows for both purchase modes; temporary test records were removed and genuine purchase, sales, production and ledger fingerprints remained unchanged.
+
+# Worker labour reconciliation
+- [x] Audited active and archived production: active standard boxes are exactly 8,632 PCS, while eight 1 KG lines totaling 1,404 PCS retain ₹2.50 instead of ₹1.00, causing the entire ₹2,106 excess; archived/reversed batches are excluded by owner confirmation.
+- [x] Corrected exactly eight active batches and eight linked lines atomically with exact preconditions and a local rollback backup; labour fell from ₹10,147 to ₹8,041, with no stock, quantity, payment, worker, archive or ledger changes.
+- [x] Reconciled Vishnu's 38 active batches to 8,632 PCS and ₹8,041 earned; paid wages ₹0, advances ₹0 and remaining payable ₹8,041. Verified 40 batches/61 lines total, eight correction markers per collection and no obsolete 1 KG rates or duplicate wage documents.
+- [x] Prevented demo workers from receiving new production or wage entries while preserving their existing worker and batch history; browser checks confirm only Vishnu is selectable and demo payments are disabled. Fifty-five focused tests passed.

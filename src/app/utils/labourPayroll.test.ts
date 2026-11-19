@@ -72,6 +72,24 @@ describe('worker-wise labour payable', () => {
     expect(report.workers[0]).toMatchObject({ wagePaymentsPaid: 0, advancesPaid: 0, remainingPayable: 100 });
   });
 
+  it('reconciles the approved 8,632 manufactured boxes to ₹8,041 once, with ready-made labour at zero', () => {
+    const report = calculateLabourPayroll(
+      [worker('vishnu', 'Vishnu Parik'), worker('demo', 'READY BOX')],
+      [
+        batch('2kg', 535, 535, 'vishnu', 'Vishnu Parik'),
+        batch('1kg', 2632, 2632, 'vishnu', 'Vishnu Parik'),
+        batch('halfkg', 4480, 4480, 'vishnu', 'Vishnu Parik'),
+        batch('quarterkg', 394, 985, 'vishnu', 'Vishnu Parik'),
+        batch('ready-made', 0, 1200, 'demo', 'READY BOX'),
+      ],
+      [],
+    );
+    expect(report.workers.find((row) => row.workerId === 'vishnu')).toMatchObject({ boxesProduced: 8632, labourEarned: 8041, wagePaymentsPaid: 0, advancesPaid: 0, remainingPayable: 8041 });
+    expect(report.workers.find((row) => row.workerId === 'demo')?.labourEarned).toBe(0);
+    expect(report.totalLabourEarned).toBe(8041);
+    expect(report.totalPendingPayable).toBe(8041);
+  });
+
   it('recalculates payable after edit and deletion while preserving actual payments and advances', () => {
     const workers = [worker('w-1', 'Amit')];
     const original = batch('b-1', 1000, 1000, 'w-1', 'Amit');

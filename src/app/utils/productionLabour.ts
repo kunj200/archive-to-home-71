@@ -15,14 +15,16 @@ export function configuredProductLabourRate(product?: LabourProduct, bom?: BOM):
 }
 
 /**
- * A batch keeps its original rate while its product is unchanged. Selecting a
- * different product during an edit deliberately adopts that product's rate.
+ * Standard and ready-made products always use their owner-approved fixed rate.
+ * Other products keep their saved historical rate while the product is unchanged.
  */
 export function resolveProductionLabourRate(
   product: LabourProduct | undefined,
   bom: BOM | undefined,
   editingBatch?: ProductionBatch | null,
 ): number {
+  const fixed = fixedManufacturingLabourRate(product, bom);
+  if (fixed !== null) return fixed;
   if (editingBatch && product && editingBatch.productId === product.id) {
     if (validRate(editingBatch.labourRatePerUnit)) return editingBatch.labourRatePerUnit;
     if (editingBatch.quantityProduced > 0 && Number.isFinite(editingBatch.totalLabourCost)) {

@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { ProductionBatch, Worker } from '../types';
 import {
+  assertNewLabourWorkerEligible,
   getActiveProductionWorkers,
   getSavedProductionWorkerId,
   getSelectedProductionWorker,
+  isDemoWorker,
 } from './productionWorkers';
 
 const worker = (id: string, name: string, active = true): Worker => ({
@@ -28,6 +30,19 @@ describe('production worker selection', () => {
     const workers = [worker('w-2', 'Zoya'), worker('w-3', 'Inactive', false), worker('w-1', 'Amit')];
     expect(getActiveProductionWorkers(workers).map((w) => w.id)).toEqual(['w-1', 'w-2']);
     expect(workers.map((w) => w.id)).toEqual(['w-2', 'w-3', 'w-1']);
+  });
+
+  it('excludes demo workers from new production but preserves their historical IDs', () => {
+    const workers = [worker('vishnu', 'Vishnu Parik'), worker('demo-1', 'READY BOX'), worker('demo-2', 'READY BOX 0')];
+    expect(getActiveProductionWorkers(workers).map((worker) => worker.id)).toEqual(['vishnu']);
+    expect(getSavedProductionWorkerId(batch({ karigarId: 'demo-1', karigarName: 'READY BOX' }), workers)).toBe('demo-1');
+    expect(workers.map((worker) => worker.name)).toEqual(['Vishnu Parik', 'READY BOX', 'READY BOX 0']);
+  });
+
+  it('blocks new wage, advance and bonus entries for demo workers without blocking Vishnu', () => {
+    expect(isDemoWorker(worker('demo', 'ready box 0'))).toBe(true);
+    expect(() => assertNewLabourWorkerEligible(worker('demo', 'READY BOX'))).toThrow('Demo workers cannot receive new labour entries');
+    expect(() => assertNewLabourWorkerEligible(worker('vishnu', 'Vishnu Parik'))).not.toThrow();
   });
 
   it('does not select the first worker for an empty selection', () => {

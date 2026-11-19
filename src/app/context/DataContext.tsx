@@ -50,6 +50,7 @@ import { createMaterialWastagePlan, type MaterialWastageInput } from '../utils/m
 import { automaticProductSourcing, fixedManufacturingLabourRate, isReadyMadeProduct, isReadyMadeProductName } from '../utils/productSourcing';
 import { calculateProductionLabour } from '../utils/productionLabour';
 import { calculateReadyMadePurchaseStock } from '../utils/readyMadePurchase';
+import { assertNewLabourWorkerEligible } from '../utils/productionWorkers';
 import { planCustomerReceipt } from '../utils/customerReceipts';
 import { hasSaleStockChanges, planSaleEdit } from '../utils/saleEdit';
 import {
@@ -2673,6 +2674,8 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const recordWage = async (data: Omit<WageRecord, 'id' | 'userId' | 'createdAt'>) => {
     if (!user) throw new Error('User not authenticated');
+    const worker = workers.find((candidate) => candidate.id === data.workerId);
+    assertNewLabourWorkerEligible(worker || { name: data.workerName });
     const id = createId();
     const newRecord: WageRecord = {
       ...data,

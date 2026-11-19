@@ -1,7 +1,7 @@
 import type { BOM, Product, ProductionBatch, ProductionLine } from '../types';
 import { configuredProductLabourRate, calculateProductionLabour } from './productionLabour';
 import { toStockUnits, planConsumptionEdit, originalProductionConsumption, type ConsumptionMaterial, type ProductionStockLedger } from './productionEdit';
-import { isReadyMadeProduct } from './productSourcing';
+import { fixedManufacturingLabourRate, isReadyMadeProduct } from './productSourcing';
 
 export function productionLines(batch: ProductionBatch): ProductionLine[] {
   return batch.lines?.length ? batch.lines : [{ ...batch, id: `${batch.id}:legacy` }];
@@ -51,7 +51,8 @@ export function buildProductionLine(product: Product, bom: BOM | undefined, quan
     return { materialId: m.materialId || '', materialName: item?.name || ('materialName' in m ? String(m.materialName) : 'Material'), role: m.role || item?.materialRole || item?.category || '', unit: patti ? 'PCS' : (item?.unit || 'PCS'), quantity: m.quantity };
   });
   const same = saved?.productId === product.id;
-  const rate = same ? saved.labourRatePerUnit ?? (saved.quantityProduced > 0 ? saved.totalLabourCost / saved.quantityProduced : 0) : configuredProductLabourRate(product, bom);
+  const fixedRate = fixedManufacturingLabourRate(product, bom);
+  const rate = fixedRate ?? (same ? saved.labourRatePerUnit ?? (saved.quantityProduced > 0 ? saved.totalLabourCost / saved.quantityProduced : 0) : configuredProductLabourRate(product, bom));
   const labour = calculateProductionLabour(rate, quantity);
   return { id: saved?.id || crypto.randomUUID(), productId: product.id, productName: `${product.name} (${product.size})`, ...(bom ? { bomId: bom.id } : {}), quantityProduced: quantity, labourRatePerUnit: rate, totalLabourCost: labour, totalMaterialCost: materialCost, unitCost: quantity > 0 ? (materialCost + labour) / quantity : 0, materialsConsumed };
 }

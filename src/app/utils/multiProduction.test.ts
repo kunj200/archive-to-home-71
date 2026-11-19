@@ -74,13 +74,29 @@ describe('multi-product calculations', () => {
     const old = { ...parent([line]), id: 'historical-ready', productId: ready.id, lines: [line] };
     expect(() => planMultiProduction(old, [line], [], materials, [...products, ready])).not.toThrow();
   });
-  it('keeps legacy single-product snapshots and saved historical labour intact', () => {
+  it('keeps legacy single-product snapshots and saved historical labour intact for non-standard products', () => {
     const legacy = {...parent(), lines:undefined, quantityProduced:100, totalLabourCost:50};
     const snapshot = JSON.stringify(legacy);
     expect(productionLines(legacy)).toHaveLength(1);
     const rebuilt = buildProductionLine(products[0], {...recipes[0],labourCostPerUnit:9},200,materials,productionLines(legacy)[0]);
     expect(rebuilt.totalLabourCost).toBe(100);
     expect(JSON.stringify(legacy)).toBe(snapshot);
+  });
+  it('replaces an obsolete saved ₹2.50 rate with ₹1.00 when a 1 KG batch is edited', () => {
+    const standard = { ...products[0], name: '1 KG Sweet Box' };
+    const saved = { ...buildProductionLine(standard, recipes[0], 100, materials), labourRatePerUnit: 2.5, totalLabourCost: 250 };
+    const rebuilt = buildProductionLine(standard, { ...recipes[0], labourCostPerUnit: 2.5 }, 100, materials, saved);
+    expect(rebuilt.quantityProduced).toBe(100);
+    expect(rebuilt.labourRatePerUnit).toBe(1);
+    expect(rebuilt.totalLabourCost).toBe(100);
+  });
+  it('keeps historical ready-made production at zero labour when edited', () => {
+    const ready = { id: 'ready', name: '4 Laddu Box', size: '4 Laddu', currentStock: 400, sourcingType: 'READY_MADE' } as any;
+    const saved = { ...buildProductionLine(ready, undefined, 600, materials), labourRatePerUnit: 2.5, totalLabourCost: 1500 };
+    const rebuilt = buildProductionLine(ready, undefined, 600, materials, saved);
+    expect(rebuilt.quantityProduced).toBe(600);
+    expect(rebuilt.labourRatePerUnit).toBe(0);
+    expect(rebuilt.totalLabourCost).toBe(0);
   });
 });
 
@@ -163,6 +179,20 @@ describe('atomic production persistence', () => {
     await saveProductionTransaction(e.env, { ...parent([line]), lines: [line] });
     expect(e.store.get('production_batches/test-1').labourRatePerUnit).toBe(1);
     expect(e.store.get('production_batches/test-1').totalLabourCost).toBe(100);
+  });
+  it('enforces ₹1.00 on an edited historical 1 KG batch without changing its quantity', async () => {
+    const standard = { ...products[0], name: '1 KG Sweet Box' };
+    const oldLine = { ...buildProductionLine(standard, recipes[0], 100, materials), labourRatePerUnit: 2.5, totalLabourCost: 250, unitCost: 4.5 };
+    const old = { ...parent([oldLine]), productName: standard.name, quantityProduced: 100, totalLabourCost: 250, lines: [oldLine] };
+    const e = environment(initial());
+    e.env.products = [standard, ...products.slice(1)];
+    e.env.productionBatches = [old] as any;
+    e.store.set('products/p1', standard);
+    e.store.set('production_batches/batch', old);
+    await saveProductionTransaction(e.env, { ...old, lines: [{ ...oldLine, labourRatePerUnit: 2.5, totalLabourCost: 250 }] }, old);
+    expect(e.store.get('production_batches/batch').quantityProduced).toBe(100);
+    expect(e.store.get('production_batches/batch').totalLabourCost).toBe(100);
+    expect(e.store.get('production_batches/batch').lines[0]).toMatchObject({ labourRatePerUnit: 1, totalLabourCost: 100, unitCost: 7 });
   });
   it('rejects an existing batch number before attempting a commit', async () => {
     const e = environment(initial()); e.env.productionBatches = [parent()] as any;

@@ -4,6 +4,7 @@ import { useData } from '../../context/DataContext';
 import { formatINR, formatIndianNumber, formatDate, getTodayDate, WORKER_ROLES } from '../../utils/formatters';
 import { PaymentMethod, Worker, WageRecord } from '../../types';
 import { calculateLabourPayroll } from '../../utils/labourPayroll';
+import { isDemoWorker } from '../../utils/productionWorkers';
 import {
   HardHat,
   Plus,
@@ -23,6 +24,7 @@ export const LabourWagesView: React.FC = () => {
     () => calculateLabourPayroll(workers, productionBatches, wages),
     [workers, productionBatches, wages],
   );
+  const eligibleWageWorkers = useMemo(() => workers.filter((worker) => !isDemoWorker(worker)), [workers]);
 
   const [search, setSearch] = useState('');
   const [showAddWorkerModal, setShowAddWorkerModal] = useState(false);
@@ -81,7 +83,8 @@ export const LabourWagesView: React.FC = () => {
   };
 
   const handleOpenRecordWage = (w?: Worker) => {
-    const worker = w || workers[0];
+    if (isDemoWorker(w)) return;
+    const worker = w || eligibleWageWorkers[0];
     setSelectedWorkerForWage(worker || null);
     setPayLabourOnly(false);
     setWageDate(getTodayDate());
@@ -95,7 +98,7 @@ export const LabourWagesView: React.FC = () => {
 
   const handleOpenPayLabour = (workerId: string) => {
     const worker = workers.find((item) => item.id === workerId);
-    if (!worker) return;
+    if (!worker || isDemoWorker(worker)) return;
     const balance = labourReport.workers.find((row) => row.workerId === workerId);
     setSelectedWorkerForWage(worker);
     setPayLabourOnly(true);
@@ -161,6 +164,10 @@ export const LabourWagesView: React.FC = () => {
     e.preventDefault();
     if (wageSubmissionInFlight.current || submitting) return;
     if (!selectedWorkerForWage || !wageAmount || Number(wageAmount) <= 0) return;
+    if (isDemoWorker(selectedWorkerForWage)) {
+      alert('Demo workers cannot receive new labour entries. Their historical records are preserved.');
+      return;
+    }
 
     wageSubmissionInFlight.current = true;
     setSubmitting(true);
@@ -206,7 +213,7 @@ export const LabourWagesView: React.FC = () => {
           <button
             type="button"
             onClick={() => handleOpenRecordWage()}
-            disabled={workers.length === 0}
+            disabled={eligibleWageWorkers.length === 0}
             className="px-3.5 py-2.5 rounded-2xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 font-bold text-xs lg:text-sm shadow-xs transition-colors flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
           >
             <Coins className="w-4 h-4 text-emerald-700" />
@@ -312,9 +319,11 @@ export const LabourWagesView: React.FC = () => {
                             <button
                               type="button"
                               onClick={() => handleOpenPayLabour(row.workerId!)}
-                              className="px-3 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-[11px] cursor-pointer whitespace-nowrap"
+                              disabled={isDemoWorker({ name: row.workerName })}
+                              title={isDemoWorker({ name: row.workerName }) ? 'Demo worker: historical records only' : undefined}
+                              className="px-3 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-[11px] cursor-pointer whitespace-nowrap disabled:opacity-40 disabled:cursor-not-allowed"
                             >
-                              Pay Labour
+                              {isDemoWorker({ name: row.workerName }) ? 'History only' : 'Pay Labour'}
                             </button>
                           ) : <span className="text-[10px] text-slate-400">Assign worker to pay</span>}
                         </td>
@@ -351,9 +360,11 @@ export const LabourWagesView: React.FC = () => {
                       <button
                         type="button"
                         onClick={() => handleOpenPayLabour(row.workerId!)}
-                        className="mt-3 w-full py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs cursor-pointer"
+                        disabled={isDemoWorker({ name: row.workerName })}
+                        title={isDemoWorker({ name: row.workerName }) ? 'Demo worker: historical records only' : undefined}
+                        className="mt-3 w-full py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                       >
-                        Pay Labour / मजदूरी भुगतान
+                        {isDemoWorker({ name: row.workerName }) ? 'History only / केवल इतिहास' : 'Pay Labour / मजदूरी भुगतान'}
                       </button>
                     ) : <p className="mt-3 text-[11px] font-semibold text-slate-500">Assign the production batch to a Worker Master record to make a labour payment.</p>}
                   </article>
@@ -415,9 +426,11 @@ export const LabourWagesView: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => handleOpenRecordWage(w)}
-                      className="px-2.5 py-1 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-[11px] cursor-pointer"
+                      disabled={isDemoWorker(w)}
+                      title={isDemoWorker(w) ? 'Demo worker: historical records only' : undefined}
+                      className="px-2.5 py-1 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-[11px] cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                     >
-                      + Pay
+                      {isDemoWorker(w) ? 'History' : '+ Pay'}
                     </button>
                     </div>
                   </div>
@@ -643,7 +656,7 @@ export const LabourWagesView: React.FC = () => {
                   }}
                   className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-bold focus:ring-2 focus:ring-emerald-500 focus:outline-none bg-white disabled:bg-slate-100 disabled:text-slate-600"
                 >
-                  {workers.map((w) => (
+                  {eligibleWageWorkers.map((w) => (
                     <option key={w.id} value={w.id}>
                       {w.name} ({WORKER_ROLES[w.role]?.en || w.role})
                     </option>

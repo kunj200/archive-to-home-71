@@ -1,9 +1,17 @@
 import { ProductionBatch, Worker } from '../types';
 
-/** Only active Worker Master records may be assigned to a production run. */
+export function isDemoWorker(worker?: Pick<Worker, 'name'> | null): boolean {
+  return /^ready box(?:\s+\d+)?$/i.test(worker?.name.trim() || '');
+}
+
+export function assertNewLabourWorkerEligible(worker?: Pick<Worker, 'name'> | null): void {
+  if (isDemoWorker(worker)) throw new Error('Demo workers cannot receive new labour entries. Their historical records are preserved.');
+}
+
+/** Only active, genuine Worker Master records may be assigned to a new production run. */
 export function getActiveProductionWorkers(workers: Worker[]): Worker[] {
   return workers
-    .filter((worker) => worker.active)
+    .filter((worker) => worker.active && !isDemoWorker(worker))
     .slice()
     .sort((a, b) => a.name.localeCompare(b.name, 'en', { sensitivity: 'base' }));
 }

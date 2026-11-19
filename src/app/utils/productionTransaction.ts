@@ -9,12 +9,12 @@ export async function saveProductionTransaction(env: any, data: any, old?: Produ
   const { inventoryItems, products, stockLedger, productionBatches, userId, batch, ref, increment, createId } = env;
   const id = old?.id || createId();
   if (productionBatches.some((b: ProductionBatch) => b.id !== id && b.batchNumber === data.batchNumber)) throw new Error('Batch number already exists. Choose a unique batch number.');
-  const historicalProductIds = new Set(old ? productionLines(old).map(line => line.productId) : []);
   const lines: ProductionLine[] = data.lines.map((line: ProductionLine) => {
     const product = products.find((candidate: any) => candidate.id === line.productId);
     const fixedRate = fixedManufacturingLabourRate(product);
-    if (fixedRate === null || historicalProductIds.has(line.productId)) return line;
-    return { ...line, labourRatePerUnit: fixedRate, totalLabourCost: calculateProductionLabour(fixedRate, line.quantityProduced) };
+    if (fixedRate === null) return line;
+    const totalLabourCost = calculateProductionLabour(fixedRate, line.quantityProduced);
+    return { ...line, labourRatePerUnit: fixedRate, totalLabourCost, unitCost: line.quantityProduced > 0 ? (line.totalMaterialCost + totalLabourCost) / line.quantityProduced : 0 };
   });
   for (const line of lines) {
     if (!products.some((p: any) => p.id === line.productId)) throw new Error(`Product not found: ${line.productName}`);
