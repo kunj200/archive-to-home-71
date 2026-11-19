@@ -124,6 +124,14 @@
 - [x] Owner confirmed MB-02 should retain **1 November 2026**, matching its existing stored date; no purchase rewrite was necessary.
 - [x] Executed `production_reset_20261119_final_tally_v2` atomically: archived/replaced exactly 38 four-size batches with 851 operations, excluded the standalone −1 PCS correction, preserved both special batches and protected financial records, and verified 40 active batches, 61 linked lines, zero orphans and every approved final balance in the database and signed-in UI.
 
+# Raw material wastage entry
+
+- [x] Added Material Wastage / खराब माल की Entry beside Stock Ledger in Raw Material Stock with all seven requested fields.
+- [x] Implemented one atomic stock deduction plus one separate stock-ledger OUT movement per save, Wastage History, Bottom/Folding/Patti support and existing Patti PCS→KG three-decimal conversion.
+- [x] Created no new wastage records and changed no stock or financial records during implementation; history displays only the four existing reset movements without recreating them.
+- [x] Nine focused tests passed; desktop and 390px mobile forms and existing history verified without submitting, with zero page errors and unchanged closing Bottom stock 164/865/0/162 PCS.
+- [ ] Enter any historical wastage only after separate owner approval; current reconciled stock must not be deducted again automatically.
+
 # Supplier payment stale-total repair
 
 - [x] Audit MB-05, its embedded payment entries, linked supplier payments and supplier totals without changing genuine records.

@@ -473,6 +473,14 @@ export interface StockLedger {
   saleId?: string; // stable source invoice for sales and edit corrections
   notes?: string;
   createdAt: string;
+  movementType?: 'MATERIAL_WASTAGE';
+  materialCategory?: 'BOTTOM' | 'FOLDING' | 'PATTI';
+  boxSize?: string;
+  enteredQuantity?: number;
+  enteredUnit?: string;
+  wastageReason?: string;
+  wastageRemarks?: string;
+  piecesPerKgUsed?: number;
 }
 
 export interface BusinessProfile {

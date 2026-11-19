@@ -3,9 +3,11 @@ import React, { useState } from 'react';
 import { useData } from '../../context/DataContext';
 import { formatINR, formatIndianNumber, formatDate, UNIT_LABELS, MATERIAL_CATEGORIES } from '../../utils/formatters';
 import { calculateMaterialStockValue } from '../../utils/inventoryCalculations';
+import { MaterialWastageModal } from './MaterialWastageModal';
 import { Material, UnitType } from '../../types';
 import {
   Boxes,
+  PackageMinus,
   Plus,
   Search,
   AlertTriangle,
@@ -18,12 +20,13 @@ import {
 } from 'lucide-react';
 
 export const RawMaterialStockView: React.FC = () => {
-  const { materials, stockLedger, addMaterial, updateMaterial, deleteMaterial } = useData();
+  const { materials, stockLedger, addMaterial, updateMaterial, deleteMaterial, recordMaterialWastage } = useData();
 
   const [search, setSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('ALL');
   const [showAddModal, setShowAddModal] = useState(false);
   const [showLedgerModal, setShowLedgerModal] = useState(false);
+  const [showWastageModal, setShowWastageModal] = useState(false);
   const [editingMaterial, setEditingMaterial] = useState<Material | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
@@ -132,6 +135,15 @@ export const RawMaterialStockView: React.FC = () => {
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => setShowWastageModal(true)}
+            className="px-3.5 py-2.5 rounded-2xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 font-bold text-xs lg:text-sm shadow-xs transition-colors flex items-center gap-2 cursor-pointer"
+          >
+            <PackageMinus className="w-4 h-4 text-emerald-700" />
+            <span>Material Wastage / खराब माल की Entry</span>
+          </button>
+
           <button
             type="button"
             onClick={() => setShowLedgerModal(true)}
@@ -343,6 +355,15 @@ export const RawMaterialStockView: React.FC = () => {
           );
         })}
       </div>
+
+      {showWastageModal && (
+        <MaterialWastageModal
+          materials={materials}
+          stockLedger={stockLedger}
+          onClose={() => setShowWastageModal(false)}
+          recordMaterialWastage={recordMaterialWastage}
+        />
+      )}
 
       {/* Add / Edit Material Modal */}
       {showAddModal && (

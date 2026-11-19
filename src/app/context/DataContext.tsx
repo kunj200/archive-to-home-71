@@ -46,6 +46,7 @@ import { getTodayDate } from '../utils/formatters';
 import { saveProductionTransaction } from '../utils/productionTransaction';
 import { productionLines } from '../utils/multiProduction';
 import { calculateMaterialStockValue, calculatePurchaseCostState } from '../utils/inventoryCalculations';
+import { createMaterialWastagePlan, type MaterialWastageInput } from '../utils/materialWastage';
 import { planCustomerReceipt } from '../utils/customerReceipts';
 import { hasSaleStockChanges, planSaleEdit } from '../utils/saleEdit';
 import {
@@ -90,6 +91,7 @@ interface DataContextType {
   addMaterial: (data: Omit<Material, 'id' | 'userId' | 'createdAt'>) => Promise<string>;
   updateMaterial: (id: string, data: Partial<Material>) => Promise<void>;
   deleteMaterial: (id: string) => Promise<void>;
+  recordMaterialWastage: (data: MaterialWastageInput) => Promise<string>;
 
   // Purchase Actions
   addPurchase: (data: Omit<Purchase, 'id' | 'userId' | 'createdAt'>) => Promise<string>;
@@ -450,6 +452,32 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       await deleteDoc(doc(db, 'materials', id));
     } catch (err) {
       handleFirestoreError(err, OperationType.DELETE, `materials/${id}`);
+      throw err;
+    }
+  };
+
+  const recordMaterialWastage = async (data: MaterialWastageInput) => {
+    if (!user) throw new Error('User not authenticated');
+    const material = materials.find((item) => item.id === data.materialId);
+    if (!material) throw new Error('Selected raw material was not found.');
+    const ledgerId = createId();
+    const createdAt = new Date().toISOString();
+    const plan = createMaterialWastagePlan(material, data, { ledgerId, userId: user.uid, createdAt });
+
+    try {
+      // One atomic commit: exact stock precondition, one stock deduction and one OUT ledger.
+      const batch = writeBatch(db);
+      batch.check(doc(db, 'materials', material.id), { equals: { currentStock: material.currentStock } });
+      batch.check(doc(db, 'stock_ledger', ledgerId), { absent: true });
+      batch.update(doc(db, 'materials', material.id), {
+        currentStock: increment(-plan.stockQuantity),
+        updatedAt: createdAt,
+      });
+      batch.set(doc(db, 'stock_ledger', ledgerId), plan.ledger);
+      await batch.commit();
+      return ledgerId;
+    } catch (err) {
+      handleFirestoreError(err, OperationType.WRITE, `materials/${material.id}/wastage`);
       throw err;
     }
   };
@@ -2831,6 +2859,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
         addMaterial,
         updateMaterial,
         deleteMaterial,
+        recordMaterialWastage,
 
         addPurchase,
         updatePurchase,
