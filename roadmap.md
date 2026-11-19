@@ -121,6 +121,7 @@
 - [x] Present the exact 38 replacement batch dates and quantities before any commit; revalidate all protected records and Folding/Patti balances offline.
 - [x] Verified MB-02 (`1794687076997_j0mki3r`) has Firestore purchase date `2026-11-01` and createdAt `2026-11-14T20:11:16.997Z`; Excel shows 11 October 2026. Confirmed the 19/20 September alternatives had no source and were assistant-generated errors. No purchase or reset records changed.
 - [x] Applied only the owner-approved −1 PCS MB-02 2 KG Box Bottom correction atomically (`ledger_mb02_2kg_bottom_minus_1_20261119`); verified stock and ledger net are both 65 PCS, MB-02 is unchanged, all 40 production batches remain, and no reset records exist.
+- [ ] Set MB-02’s date only after the owner supplies the actual confirmed date; the latest request contained the literal placeholder `[confirmed date]`, so no purchase change was made.
 - [ ] Execute the atomic reset only after explicit final schedule approval and confirmation of the MB-02 source date; regenerate the plan so the standalone −1 PCS correction is never repeated.
 
 # Supplier payment stale-total repair
