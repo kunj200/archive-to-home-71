@@ -117,7 +117,9 @@
 - [x] Back up and verify current production batches, production lines, linked stock-ledger entries, BOMs and inventory snapshots.
 - [x] Test the approved production, sales, purchase, wastage and final-stock targets against current records and the historical timeline.
 - [x] Confirm through a complete offline transaction simulation that Folding and Patti balances and ledger history can be preserved.
-- [ ] Execute the atomic reset after the owner confirms the MB-02 source date, the −1 PCS MB-02 stock correction, and leaving 4 Laddu/2 Pasty batches untouched.
+- [x] Owner approved archiving/replacing only the 38 four-standard-size batches and preserving both 4 Laddu/2 Pasty batches and their stock movements.
+- [x] Present the exact 38 replacement batch dates and quantities before any commit; revalidate all protected records and Folding/Patti balances offline.
+- [ ] Execute the atomic reset only after explicit final schedule approval plus confirmation of the MB-02 source date and the separate −1 PCS MB-02 stock correction.
 
 # Supplier payment stale-total repair
 
