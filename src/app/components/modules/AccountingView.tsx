@@ -64,7 +64,7 @@ export const AccountingView: React.FC = () => {
   const filteredWages = wages.filter((w) => filterByDate(w.date));
   const filteredExpenses = expenses.filter((e) => filterByDate(e.date));
   const filteredSupplierPayments = (supplierPayments || []).filter((sp: SupplierPayment) => filterByDate(sp.date));
-  const filteredCustomerPayments = (customerPayments || []).filter((cp: CustomerPayment) => filterByDate(cp.date));
+  const filteredCustomerPayments = (customerPayments || []).filter((cp: CustomerPayment) => cp.status !== 'REVERSED' && filterByDate(cp.date));
 
   // Calculations for P&L
   const totalSalesRevenue = filteredSales.reduce((sum, s) => sum + (s.finalPayable ?? s.totalAmount ?? 0), 0);

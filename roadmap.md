@@ -151,3 +151,10 @@
 - [x] Corrected exactly eight active batches and eight linked lines atomically with exact preconditions and a local rollback backup; labour fell from ₹10,147 to ₹8,041, with no stock, quantity, payment, worker, archive or ledger changes.
 - [x] Reconciled Vishnu's 38 active batches to 8,632 PCS and ₹8,041 earned; paid wages ₹0, advances ₹0 and remaining payable ₹8,041. Verified 40 batches/61 lines total, eight correction markers per collection and no obsolete 1 KG rates or duplicate wage documents.
 - [x] Prevented demo workers from receiving new production or wage entries while preserving their existing worker and batch history; browser checks confirm only Vishnu is selectable and demo payments are disabled. Fifty-five focused tests passed.
+
+# Customer ledger transaction corrections
+
+- [x] Add same-ID editing for invoice metadata, receipts and settlement discounts with reasons and retained audit history.
+- [x] Add confirmed, audited payment/discount deletion; owner confirmed sales invoices must not be deleted.
+- [x] Atomically reconcile invoice allocations and customer summaries, deduplicate receipt mirrors and recompute dated running balances.
+- [x] Passed 37 focused tests and signed-in edit/reallocation/delete/lost-response/rollback workflows; 390px forms verified, temporary records removed and all 1,198 genuine records unchanged.

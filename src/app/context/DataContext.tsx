@@ -52,6 +52,7 @@ import { calculateProductionLabour } from '../utils/productionLabour';
 import { calculateReadyMadePurchaseStock } from '../utils/readyMadePurchase';
 import { assertNewLabourWorkerEligible } from '../utils/productionWorkers';
 import { planCustomerReceipt } from '../utils/customerReceipts';
+import { planCustomerLedgerMutation, type LedgerTarget, type LedgerEditValues } from '../utils/customerLedgerTransactions';
 import { hasSaleStockChanges, planSaleEdit } from '../utils/saleEdit';
 import {
   findProductionBoxLedger,
@@ -213,6 +214,7 @@ interface DataContextType {
   addCustomer: (data: Omit<Customer, 'id' | 'userId' | 'createdAt'>) => Promise<string>;
   updateCustomer: (id: string, data: Partial<Customer>) => Promise<void>;
   deleteCustomer: (id: string) => Promise<void>;
+  mutateCustomerLedger: (customerId: string, target: LedgerTarget, values: LedgerEditValues, action: 'EDIT' | 'DELETE', reason: string, requestId: string) => Promise<void>;
   recordCustomerPayment: (
     customerId: string,
     amount: number,
@@ -2525,11 +2527,11 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const normalizedReference = referenceNo.toLowerCase();
       const duplicateInInvoice = sales.some((sale) =>
         sale.customerId === customerId && (sale.payments || []).some(
-          (payment) => payment.referenceNo?.trim().toLowerCase() === normalizedReference
+          (payment) => payment.status !== 'REVERSED' && payment.referenceNo?.trim().toLowerCase() === normalizedReference
         )
       );
       const duplicateInReceipts = customerPayments.some((payment) =>
-        payment.customerId === customerId && payment.referenceNo?.trim().toLowerCase() === normalizedReference
+        payment.status !== 'REVERSED' && payment.customerId === customerId && payment.referenceNo?.trim().toLowerCase() === normalizedReference
       );
       if (duplicateInInvoice || duplicateInReceipts) {
         throw new Error('This transaction reference is already recorded for the customer.');
@@ -2641,6 +2643,47 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     } finally {
       customerReceiptsInFlight.current.delete(requestKey);
     }
+  };
+
+  const customerLedgerSaves = useRef(new Set<string>());
+  const mutateCustomerLedger = async (customerId: string, target: LedgerTarget, values: LedgerEditValues, action: 'EDIT' | 'DELETE', reason: string, requestId: string) => {
+    if (!user) throw new Error('Sign in before correcting a transaction.');
+    const key = `${customerId}_${target.type}_${target.id}`;
+    if (customerLedgerSaves.current.has(key)) throw new Error('This transaction is already being saved.');
+    customerLedgerSaves.current.add(key);
+    const markerCol = target.type === 'RECEIPT' ? 'customer_payments' : 'sales';
+    const markerId = target.type === 'INVOICE' || target.type === 'RECEIPT' ? target.id : target.saleId;
+    const fingerprint = fingerprintSaveRequest({ customerId, target, values, action, reason: reason.trim() });
+    try {
+      const originalMarker = markerCol === 'sales' ? sales.find((s) => s.id === markerId) : customerPayments.find((p) => p.id === markerId);
+      if (originalMarker?.ledgerSaveRequestId === requestId && originalMarker?.ledgerSaveFingerprint === fingerprint) return;
+      const customer = customers.find((c) => c.id === customerId);
+      if (!customer) throw new Error('Customer unavailable. Refresh and try again.');
+      const now = new Date().toISOString();
+      const plan = planCustomerLedgerMutation({ target, values, action, reason, sales, receipts: customerPayments, customer, now, by: user.uid });
+      const batch = writeBatch(db);
+      // Guard the entire customer financial snapshot, including unchanged receipts,
+      // because summaries and allocations depend on all of them.
+      for (const sale of sales.filter((s) => s.customerId === customerId)) batch.check(doc(db, 'sales', sale.id), { equals: sale });
+      for (const payment of customerPayments.filter((p) => p.customerId === customerId)) batch.check(doc(db, 'customer_payments', payment.id), { equals: payment });
+      batch.check(doc(db, 'customers', customerId), { equals: customer });
+      for (const sale of plan.sales) batch.update(doc(db, 'sales', sale.id), {
+        ...sale, ...(markerCol === 'sales' && sale.id === markerId ? { ledgerSaveRequestId: requestId, ledgerSaveFingerprint: fingerprint } : {}),
+      });
+      if (plan.receipt) batch.update(doc(db, 'customer_payments', plan.receipt.id), { ...plan.receipt, ledgerSaveRequestId: requestId, ledgerSaveFingerprint: fingerprint });
+      batch.update(doc(db, 'customers', customerId), plan.customer);
+      await batch.commit();
+    } catch (error) {
+      if ((isSaveConfirmationError(error) || String(error?.message || error).includes('changed in another session')) && markerId) {
+        const confirmed = await getDoc(doc(db, markerCol, markerId));
+        if (confirmed.exists() && confirmed.data()?.ledgerSaveRequestId === requestId && confirmed.data()?.ledgerSaveFingerprint === fingerprint) {
+          refreshCollections(['sales', 'customer_payments', 'customers']);
+          return;
+        }
+        throw new Error('Save confirmation was unavailable. Retry this same form to check the original request; do not create a new payment.');
+      }
+      throw error;
+    } finally { customerLedgerSaves.current.delete(key); }
   };
 
   // ===================== WORKER & WAGES =====================
@@ -2962,6 +3005,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
         updateCustomer,
         deleteCustomer,
         recordCustomerPayment,
+        mutateCustomerLedger,
 
         addWorker,
         updateWorker,

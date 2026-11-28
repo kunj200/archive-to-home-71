@@ -1,5 +1,8 @@
 // @ts-nocheck -- imported as-is from the original project (written for a looser TypeScript config)
 import React, { useState, useMemo } from 'react';
+import { Button } from '@/components/ui/button';
+import { CustomerLedgerTransactionForm } from '../CustomerLedgerTransactionForm';
+import { buildCustomerLedger } from '../../utils/customerLedgerTransactions';
 import { useData } from '../../context/DataContext';
 import { formatINR, formatIndianNumber, formatDate, getTodayDate } from '../../utils/formatters';
 import { buildCustomerLedgerMessage, customerLedgerWhatsAppUrl } from '../../utils/customerLedgerWhatsApp';
@@ -27,7 +30,7 @@ import {
 } from 'lucide-react';
 
 export const CustomerManagementView: React.FC = () => {
-  const { customers, sales, businessProfile, addCustomer, updateCustomer, deleteCustomer, recordCustomerPayment } =
+  const { customers, sales, customerPayments, businessProfile, addCustomer, updateCustomer, deleteCustomer, recordCustomerPayment, mutateCustomerLedger } =
     useData();
 
   const [search, setSearch] = useState('');
@@ -35,7 +38,10 @@ export const CustomerManagementView: React.FC = () => {
   const [showPaymentModal, setShowPaymentModal] = useState(false);
   const [showLedgerModal, setShowLedgerModal] = useState(false);
   const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(null);
-  const [ledgerCustomer, setLedgerCustomer] = useState<Customer | null>(null);
+  const [storedLedgerCustomer, setLedgerCustomer] = useState<Customer | null>(null);
+  const ledgerCustomer = customers.find((c) => c.id === storedLedgerCustomer?.id) || storedLedgerCustomer;
+  const [ledgerEdit, setLedgerEdit] = useState(null);
+  const [ledgerNotice, setLedgerNotice] = useState('');
   const [editingCustomer, setEditingCustomer] = useState<Customer | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
@@ -184,102 +190,13 @@ export const CustomerManagementView: React.FC = () => {
 
   const handleOpenLedger = (c: Customer) => {
     setLedgerCustomer(c);
+    setLedgerNotice('');
     setShowLedgerModal(true);
   };
 
-  // Compile full ledger entries for ledgerCustomer
-  const customerLedgerEntries = useMemo(() => {
-    if (!ledgerCustomer) return [];
-
-    const custSales = sales.filter(
-      (s) =>
-        s.customerId === ledgerCustomer.id ||
-        (s.customerName && s.customerName.toLowerCase().includes(ledgerCustomer.name.toLowerCase()))
-    );
-
-    interface CustomerLedgerRow {
-      id: string;
-      date: string;
-      type: 'INVOICE' | 'PAYMENT' | 'DISCOUNT';
-      refNo: string;
-      particulars: string;
-      debit: number; // Invoice amount (increases customer dues)
-      credit: number; // Payment received (decreases customer dues)
-      discount: number; // Discount conceded (decreases customer dues)
-      mode?: string;
-      notes?: string;
-      runningBalance: number;
-    }
-
-    const rawRows: Omit<CustomerLedgerRow, 'runningBalance'>[] = [];
-
-    custSales.forEach((s) => {
-      const gross = s.grossAmount || s.subtotal || s.totalAmount;
-      const initialDisc = s.totalDiscount !== undefined ? s.totalDiscount : (s.discount || 0);
-      const invoicePayable = s.finalPayable || s.totalAmount;
-
-      rawRows.push({
-        id: `inv_${s.id}`,
-        date: s.date,
-        type: 'INVOICE',
-        refNo: s.invoiceNo || 'INV',
-        particulars: `Sales Invoice: ${s.items?.length || 1} Box Items ${initialDisc > 0 ? `(Gross ₹${gross} - Disc ₹${initialDisc})` : ''}`,
-        debit: invoicePayable,
-        credit: 0,
-        discount: 0,
-        notes: s.notes,
-      });
-
-      // Add Payments linked to this invoice
-      if (s.payments && s.payments.length > 0) {
-        s.payments.forEach((pay) => {
-          rawRows.push({
-            id: `pay_${pay.id}`,
-            date: pay.date,
-            type: 'PAYMENT',
-            refNo: pay.referenceNo || s.invoiceNo || 'PAY',
-            particulars: `Payment Received for Inv #${s.invoiceNo || ''}`,
-            debit: 0,
-            credit: pay.amount,
-            discount: 0,
-            mode: pay.paymentMode,
-            notes: pay.notes,
-          });
-        });
-      }
-
-      // Add Settlement Discounts
-      if (s.settlementDiscounts && s.settlementDiscounts.length > 0) {
-        s.settlementDiscounts.forEach((disc) => {
-          rawRows.push({
-            id: `disc_${disc.id}`,
-            date: disc.date,
-            type: 'DISCOUNT',
-            refNo: s.invoiceNo || 'DISC',
-            particulars: `Settlement Discount / दी गई छूट: ${disc.reason || ''}`,
-            debit: 0,
-            credit: 0,
-            discount: disc.amount,
-            notes: disc.reason,
-          });
-        });
-      }
-    });
-
-    rawRows.sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
-
-    let balance = 0;
-    const computedRows: CustomerLedgerRow[] = rawRows.map((r) => {
-      balance = balance + r.debit - r.credit - r.discount;
-      return {
-        ...r,
-        runningBalance: balance,
-      };
-    });
-
-    // Balances are computed oldest-first; display latest entry first.
-    return computedRows.reverse();
-  }, [ledgerCustomer, sales]);
+  const customerLedgerEntries = useMemo(() => ledgerCustomer
+    ? buildCustomerLedger(sales, customerPayments || [], ledgerCustomer.id) : [],
+    [ledgerCustomer, sales, customerPayments]);
 
   // Export Customer Ledger CSV
   const handleExportCSV = () => {
@@ -912,6 +829,15 @@ export const CustomerManagementView: React.FC = () => {
         </div>
       )}
 
+      {ledgerEdit && ledgerCustomer && <CustomerLedgerTransactionForm
+        key={`${ledgerEdit.row.id}_${ledgerEdit.action}`}
+        row={ledgerEdit.row} action={ledgerEdit.action} sales={sales} receipts={customerPayments || []} customerId={ledgerCustomer.id}
+        onClose={() => setLedgerEdit(null)}
+        onSave={async (target, values, action, reason, requestId) => {
+          await mutateCustomerLedger(ledgerCustomer.id, target, values, action, reason, requestId);
+          setLedgerNotice(action === 'DELETE' ? 'Transaction deleted; balances updated.' : 'Transaction updated; balances recalculated.');
+        }}
+      />}
       {/* Customer Ledger Modal */}
       {showLedgerModal && ledgerCustomer && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
@@ -921,7 +847,7 @@ export const CustomerManagementView: React.FC = () => {
           />
           <div className="relative bg-white rounded-3xl max-w-4xl w-full shadow-2xl p-6 z-10 animate-in zoom-in-95 max-h-[92vh] overflow-y-auto print:max-w-none print:shadow-none print:p-0">
             {/* Modal Header */}
-            <div className="flex items-start justify-between pb-4 border-b border-slate-200">
+            <div className="flex flex-col sm:flex-row items-start justify-between gap-3 pb-4 border-b border-slate-200">
               <div>
                 <div className="flex items-center gap-2">
                   <h3 className="text-xl font-extrabold text-slate-900">
@@ -938,7 +864,7 @@ export const CustomerManagementView: React.FC = () => {
                 </p>
               </div>
 
-              <div className="flex items-center gap-2 print:hidden">
+              <div className="flex flex-wrap items-center gap-2 print:hidden">
                 <button
                   type="button"
                   onClick={handleExportCSV}
@@ -1004,6 +930,7 @@ export const CustomerManagementView: React.FC = () => {
               </div>
             </div>
 
+            {ledgerNotice && <p role="status" className="text-sm text-primary print:hidden">{ledgerNotice}</p>}
             {/* Detailed Ledger Table */}
             <div className="border border-slate-200 rounded-2xl overflow-hidden mt-4">
               <div className="overflow-x-auto">
@@ -1017,6 +944,7 @@ export const CustomerManagementView: React.FC = () => {
                       <th className="py-3 px-3 text-right">जमा (Credit ₹)</th>
                       <th className="py-3 px-3 text-right">छूट (Discount ₹)</th>
                       <th className="py-3 px-3 text-right">बकाया (Balance ₹)</th>
+                      <th className="py-3 px-3 print:hidden">Actions</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
@@ -1048,12 +976,18 @@ export const CustomerManagementView: React.FC = () => {
                         <td className="py-2.5 px-3 text-right font-extrabold text-slate-900 whitespace-nowrap">
                           {formatINR(row.runningBalance)}
                         </td>
+                        <td className="py-2.5 px-3 print:hidden">
+                          <div className="flex gap-1">
+                            <Button variant="ghost" size="icon" title="Edit Transaction" aria-label={`Edit transaction ${row.id}`} onClick={() => setLedgerEdit({ row, action: 'EDIT' })}><Edit2 /></Button>
+                            {row.target.type !== 'INVOICE' && <Button variant="ghost" size="icon" className="text-destructive" title="Delete Transaction" aria-label={`Delete transaction ${row.id}`} onClick={() => setLedgerEdit({ row, action: 'DELETE' })}><Trash2 /></Button>}
+                          </div>
+                        </td>
                       </tr>
                     ))}
 
                     {customerLedgerEntries.length === 0 && (
                       <tr>
-                        <td colSpan={7} className="py-8 text-center text-slate-400 font-medium">
+                        <td colSpan={8} className="py-8 text-center text-slate-400 font-medium">
                           इस ग्राहक का कोई लेन-देन दर्ज नहीं है।
                         </td>
                       </tr>
@@ -1077,6 +1011,7 @@ export const CustomerManagementView: React.FC = () => {
                         <td className="py-3 px-3 text-right text-amber-800 font-extrabold">
                           {formatINR(ledgerCustomer.balanceDue)}
                         </td>
+                        <td className="print:hidden" />
                       </tr>
                     </tfoot>
                   )}

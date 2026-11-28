@@ -54,7 +54,23 @@ export interface PattiCategoryConfig {
 
 export type PaymentMethod = 'CASH' | 'UPI' | 'BANK_TRANSFER' | 'CHEQUE' | 'OTHER';
 
-export interface PaymentEntry {
+export interface CustomerTransactionAudit {
+  action: 'EDIT' | 'DELETE';
+  at: string;
+  by: string;
+  reason: string;
+  previous: Record<string, unknown>;
+}
+
+export interface CustomerTransactionFields {
+  customerPaymentId?: string;
+  status?: 'ACTIVE' | 'REVERSED';
+  description?: string;
+  auditHistory?: CustomerTransactionAudit[];
+  updatedAt?: string;
+}
+
+export interface PaymentEntry extends CustomerTransactionFields {
   id: string;
   date: string; // YYYY-MM-DD
   amount: number;
@@ -65,13 +81,14 @@ export interface PaymentEntry {
   createdAt: string;
 }
 
-export interface DiscountEntry {
+export interface DiscountEntry extends CustomerTransactionFields {
   id: string;
   date: string; // YYYY-MM-DD
   amount: number;
   discountType: 'FIXED' | 'PERCENTAGE';
   percentage?: number;
   reason?: string;
+  notes?: string;
   stage: 'BILL_LEVEL' | 'ITEM_LEVEL' | 'SETTLEMENT';
   supplierPaymentId?: string; // Stable link to the supplier_payments source entry
   createdAt: string;
@@ -336,7 +353,7 @@ export interface SaleItem {
   lineTotal?: number; // total - (itemDiscount || 0)
 }
 
-export interface CustomerPayment {
+export interface CustomerPayment extends CustomerTransactionFields {
   id: string;
   userId: string;
   customerId: string;
@@ -345,6 +362,7 @@ export interface CustomerPayment {
   invoiceNo?: string;
   amount: number;
   settlementDiscount?: number; // Discount granted to customer on settlement
+  settlementReason?: string;
   date: string; // YYYY-MM-DD
   paymentMode: PaymentMethod;
   referenceNo?: string;
@@ -394,6 +412,8 @@ export interface Sale {
   paymentStatus: 'PAID' | 'PARTIAL' | 'UNPAID';
   paymentReference?: string;
   notes?: string;
+  ledgerDescription?: string;
+  ledgerTransactionHistory?: CustomerTransactionAudit[];
   payments?: PaymentEntry[]; // Multi-payment transaction logs
   settlementDiscounts?: DiscountEntry[]; // Settlement discounts logs
   editHistory?: SaleEditHistoryEntry[];

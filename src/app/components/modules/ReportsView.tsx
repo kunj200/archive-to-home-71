@@ -65,7 +65,7 @@ export const ReportsView: React.FC = () => {
 
   // Cash and Bank Flows
   const cashIn = (customerPayments || [])
-    .filter((cp: CustomerPayment) => cp.paymentMode === 'CASH')
+    .filter((cp: CustomerPayment) => cp.status !== 'REVERSED' && cp.paymentMode === 'CASH')
     .reduce((s, cp: CustomerPayment) => s + (cp.amount || 0), 0) +
     sales
       .filter((s) => s.paymentMode === 'CASH' && (s.amountPaid || 0) > 0 && (!s.payments || s.payments.length === 0))
@@ -82,7 +82,7 @@ export const ReportsView: React.FC = () => {
       .reduce((s, ex) => s + (ex.amount || 0), 0);
 
   const bankIn = (customerPayments || [])
-    .filter((cp: CustomerPayment) => cp.paymentMode !== 'CASH')
+    .filter((cp: CustomerPayment) => cp.status !== 'REVERSED' && cp.paymentMode !== 'CASH')
     .reduce((s, cp: CustomerPayment) => s + (cp.amount || 0), 0) +
     sales
       .filter((s) => s.paymentMode !== 'CASH' && (s.amountPaid || 0) > 0 && (!s.payments || s.payments.length === 0))
@@ -549,7 +549,7 @@ export const ReportsView: React.FC = () => {
                       </tr>
                     ))}
                   {(customerPayments || [])
-                    .filter((cp: CustomerPayment) => (cp.settlementDiscount || 0) > 0)
+                    .filter((cp: CustomerPayment) => cp.status !== 'REVERSED' && (cp.settlementDiscount || 0) > 0)
                     .map((cp: CustomerPayment) => (
                       <tr key={`cp_settle_${cp.id}`} className="border-b border-slate-200">
                         <td className="p-2 border border-slate-200">{formatDate(cp.date)}</td>
