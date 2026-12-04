@@ -78,7 +78,6 @@ export const RawMaterialStockView: React.FC = () => {
           nameHindi: nameHindi.trim(),
           category,
           unit,
-          currentStock: Number(currentStock) || 0,
           minStockAlert: Number(minStockAlert) || 0,
           avgRate: Number(avgRate) || 0,
         });
@@ -337,12 +336,12 @@ export const RawMaterialStockView: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => {
-                    if (confirm(`Delete raw material "${m.name}"?`)) {
-                      deleteMaterial(m.id);
+                    if (confirm(`Archive raw material "${m.name}"? Historical transactions and stock ledger entries will be preserved.`)) {
+                      void deleteMaterial(m.id).catch((error) => alert(error?.message || 'Material could not be archived.'));
                     }
                   }}
                   className="p-1.5 rounded-xl text-slate-400 hover:text-red-600 hover:bg-red-50 transition-colors cursor-pointer"
-                  title="Delete"
+                  title="Archive"
                 >
                   <Trash2 className="w-4 h-4" />
                 </button>
@@ -460,6 +459,8 @@ export const RawMaterialStockView: React.FC = () => {
                     step="any"
                     min="0"
                     required
+                    disabled={Boolean(editingMaterial)}
+                    title={editingMaterial ? 'Use a stock adjustment or wastage entry to change quantity.' : 'Opening stock'}
                     value={currentStock}
                     onChange={(e) => setCurrentStock(e.target.value === '' ? '' : Number(e.target.value))}
                     placeholder="0"

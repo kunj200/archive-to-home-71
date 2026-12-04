@@ -78,7 +78,7 @@ export async function getDoc(ref: DocRef) {
   return {
     id: ref.id,
     exists: () => !!data,
-    data: () => data ? ({ ...data.data, id: data.data?.id ?? data.id }) : undefined,
+    data: () => data ? ({ ...data.data, id: data.id }) : undefined,
   };
 }
 
@@ -141,7 +141,7 @@ async function fetchAll(col: string) {
 
 export async function getDocs(q: Query): Promise<Snapshot> {
   const rows = await fetchAll(q.col);
-  const docs = rows.map((r) => ({ id: r.id, data: () => ({ ...r.data, id: r.data?.id ?? r.id }) }));
+  const docs = rows.map((r) => ({ id: r.id, data: () => ({ ...r.data, id: r.id }) }));
   return { empty: docs.length === 0, docs, forEach: (cb) => docs.forEach(cb) };
 }
 
@@ -151,9 +151,10 @@ function refresh(col: string): Promise<void> {
   if (pending.has(col)) return pending.get(col)!;
   const p = fetchAll(col)
     .then((rows) => {
-      const docs = rows.map((r) => ({ id: r.id, data: () => ({ ...r.data, id: r.data?.id ?? r.id }) }));
+      const docs = rows.map((r) => ({ id: r.id, data: () => ({ ...r.data, id: r.id }) }));
       const snap: Snapshot = { empty: docs.length === 0, docs, forEach: (cb) => docs.forEach(cb) };
-      listeners.get(col)?.forEach((l) => l.next(snap));
+      if (listeners.get(col) !== set) return;
+      set.forEach((l) => { if (listeners.get(col)?.has(l)) l.next(snap); });
     })
     .catch((e) => listeners.get(col)?.forEach((l) => l.error?.(e)))
     .finally(() => {
@@ -180,21 +181,29 @@ function ensureChannel() {
         scheduleRefresh(c);
       });
     })
-    .subscribe();
+    .subscribe((status: string) => {
+      if (status === 'SUBSCRIBED' || status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+        // Reconnect catch-up prevents missed realtime events from leaving stale screens.
+        for (const col of listeners.keys()) scheduleRefresh(col, 0);
+      }
+    });
 }
 
 export function onSnapshot(q: Query, next: (s: Snapshot) => void, error?: (e: unknown) => void) {
   const l: Listener = { next, error };
+  let active = true;
   if (!listeners.has(q.col)) listeners.set(q.col, new Set());
   listeners.get(q.col)!.add(l);
   ensureChannel();
   void fetchAll(q.col)
     .then((rows) => {
-      const docs = rows.map((r) => ({ id: r.id, data: () => ({ ...r.data, id: r.data?.id ?? r.id }) }));
+      if (!active || !listeners.get(q.col)?.has(l)) return;
+      const docs = rows.map((r) => ({ id: r.id, data: () => ({ ...r.data, id: r.id }) }));
       next({ empty: docs.length === 0, docs, forEach: (cb) => docs.forEach(cb) });
     })
-    .catch((e) => error?.(e));
+    .catch((e) => { if (active && listeners.get(q.col)?.has(l)) error?.(e); });
   return () => {
+    active = false;
     listeners.get(q.col)?.delete(l);
     const total = [...listeners.values()].reduce((n, s) => n + s.size, 0);
     if (total === 0 && channel) { void supabase.removeChannel(channel); channel = null; }

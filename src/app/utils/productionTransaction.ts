@@ -1,4 +1,4 @@
-import type { ProductionBatch, ProductionLine } from '../types';
+import type { ProductionBatch, ProductionLine, StockLedger } from '../types';
 import { productionLines, planMultiProduction, summarizeProduction } from './multiProduction';
 import { findProductionMaterialLedger, findProductionBoxLedger } from './productionEdit';
 import { fixedManufacturingLabourRate } from './productSourcing';
@@ -25,45 +25,101 @@ export async function saveProductionTransaction(env: any, data: any, old?: Produ
     }
   }
   const plan = planMultiProduction(old, lines, stockLedger, inventoryItems, products);
-  if (!data.allowNegativeStock && plan.materialPlan.shortages.length) throw new Error('Insufficient Stock: ' + plan.materialPlan.shortages.map(s => `${s.name}: shortage ${s.shortBy} ${s.unit}`).join('; '));
-  // Finished-box shortages are informational only; exact output corrections may go below zero.
+  if (plan.materialPlan.shortages.length) throw new Error('Insufficient Stock: ' + plan.materialPlan.shortages.map(s => `${s.name}: shortage ${s.shortBy} ${s.unit}`).join('; '));
+
   const now = new Date().toISOString();
+  const revision = Number((old as any)?.stockRevision) || 0;
+  const nextRevision = old ? revision + 1 : 0;
+  const documentLines = lines.map((line) => ({
+    ...line,
+    id: old ? `${line.id}:rev${nextRevision}` : line.id,
+    productionBatchId: id,
+    karigarId: data.karigarId,
+    karigarName: data.karigarName,
+    status: 'ACTIVE',
+  }));
   const summary = summarizeProduction(lines);
-  const parent = { ...data, id, userId, createdAt: old?.createdAt || now, updatedAt: now, lines: lines.map(l => ({ ...l, productionBatchId: id, karigarId: data.karigarId, karigarName: data.karigarName })), productId: lines[0]?.productId, productName: lines.map(l => l.productName).join(' + '), quantityProduced: summary.boxes, totalMaterialCost: summary.materialCost, totalLabourCost: summary.labourCost, labourRatePerUnit: lines.length === 1 ? lines[0]?.labourRatePerUnit : undefined, unitCost: summary.batchCost / summary.boxes, materialsConsumed: lines.flatMap(l => l.materialsConsumed || []), editHistory: old ? [...(old.editHistory || []), { editedAt: now, previous: { date: old.date, productId: old.productId, productName: old.productName, quantityProduced: old.quantityProduced, karigarId: old.karigarId, karigarName: old.karigarName, lines: productionLines(old) } }] : [] };
+  const parent = {
+    ...data,
+    id,
+    userId,
+    createdAt: old?.createdAt || now,
+    updatedAt: now,
+    stockRevision: nextRevision,
+    status: 'ACTIVE',
+    lines: documentLines,
+    productId: lines[0]?.productId,
+    productName: lines.map(l => l.productName).join(' + '),
+    quantityProduced: summary.boxes,
+    totalMaterialCost: summary.materialCost,
+    totalLabourCost: summary.labourCost,
+    labourRatePerUnit: lines.length === 1 ? lines[0]?.labourRatePerUnit : undefined,
+    unitCost: summary.batchCost / summary.boxes,
+    materialsConsumed: lines.flatMap(l => l.materialsConsumed || []),
+    editHistory: old ? [...(old.editHistory || []), { editedAt: now, previous: { date: old.date, productId: old.productId, productName: old.productName, quantityProduced: old.quantityProduced, karigarId: old.karigarId, karigarName: old.karigarName, lines: productionLines(old) } }] : [],
+  };
+
+  const oldEntries: any[] = old ? [...findProductionMaterialLedger(stockLedger, old), ...productionLines(old).flatMap(l => findProductionBoxLedger(stockLedger, { ...old, productId: l.productId }))] : [];
   if (old) {
-    batch.check(ref('production_batches', id), { equals: { updatedAt: old.updatedAt ?? null } });
+    batch.check(ref('production_batches', id), { equals: { updatedAt: old.updatedAt ?? null, stockRevision: (old as any).stockRevision ?? null, status: (old as any).status ?? null } });
     batch.update(ref('production_batches', id), parent);
-    for (const l of productionLines(old)) if (old.lines?.length) batch.delete(ref('production_lines', l.id));
-    const entries = [...findProductionMaterialLedger(stockLedger, old), ...productionLines(old).flatMap(l => findProductionBoxLedger(stockLedger, { ...old, productId: l.productId }))];
-    for (const l of entries) batch.delete(ref('stock_ledger', l.id));
+    for (const line of productionLines(old)) {
+      if (old.lines?.length) batch.set(ref('production_lines', line.id), { ...line, status: 'SUPERSEDED', supersededAt: now, updatedAt: now });
+    }
   } else {
     batch.check(ref('production_batches', id), { absent: true });
     batch.set(ref('production_batches', id), parent);
   }
+
   const collection = (itemId: string) => env.getInventoryCollection(itemId);
   const net = new Map(plan.materialPlan.deltas);
   for (const [key, delta] of plan.finishedDeltas) net.set(key, (net.get(key) || 0) + delta);
+  const balances = new Map(inventoryItems.map((i: any) => [i.id, Number(i.currentStock) || 0]));
+  for (const product of products) balances.set(product.id, Number(product.currentStock) || 0);
   for (const [key, delta] of net) {
     const item = inventoryItems.find((i: any) => i.id === key) || products.find((i: any) => i.id === key);
-    // Exact stock precondition prevents stale clients and concurrent sales from bypassing shortages.
     batch.check(ref(collection(key), key), { equals: { currentStock: item.currentStock } });
     batch.update(ref(collection(key), key), { currentStock: increment(delta), updatedAt: now });
   }
-  const balances = new Map(inventoryItems.map((i: any) => [i.id, i.currentStock]));
-  for (const [key, restored] of plan.previous) balances.set(key, Number(balances.get(key) || 0) + restored);
-  for (const l of lines) {
-    batch.set(ref('production_lines', l.id), { ...l, productionBatchId: id, karigarId: data.karigarId, karigarName: data.karigarName, date: data.date, batchNumber: data.batchNumber, userId, createdAt: now });
-    const p = products.find((p: any) => p.id === l.productId);
+
+  // Preserve every original movement and append a linked opposite movement for this revision.
+  for (const original of oldEntries) {
+    const type = original.type === 'OUT' ? 'IN' : 'OUT';
+    const nextBalance = Number(balances.get(original.itemId) || 0) + (type === 'IN' ? original.quantity : -original.quantity);
+    balances.set(original.itemId, nextBalance);
     const ledgerId = createId();
-    batch.set(ref('stock_ledger', ledgerId), { id: ledgerId, userId, itemType: 'BOX', itemId: l.productId, itemName: l.productName, date: data.date, type: 'IN', quantity: l.quantityProduced, unit: 'PCS', balanceAfter: p.currentStock + (plan.finishedDeltas.get(p.id) || 0), referenceNo: data.batchNumber, productionBatchId: id, productionLineId: l.id, notes: `Production Batch completed by ${data.karigarName}`, createdAt: now });
-    for (const m of l.materialsConsumed || []) {
+    batch.check(ref('stock_ledger', ledgerId), { absent: true });
+    batch.set(ref('stock_ledger', ledgerId), {
+      ...original,
+      id: ledgerId,
+      date: data.date,
+      type,
+      balanceAfter: nextBalance,
+      reversalOf: original.id,
+      productionRevision: revision,
+      notes: `Reversal of ${original.id} before editing batch ${old?.batchNumber}`,
+      createdAt: now,
+    });
+  }
+
+  for (const line of documentLines) {
+    batch.check(ref('production_lines', line.id), { absent: true });
+    batch.set(ref('production_lines', line.id), { ...line, date: data.date, batchNumber: data.batchNumber, userId, createdAt: now, productionRevision: nextRevision });
+    const ledgerId = createId();
+    const nextBoxBalance = Number(balances.get(line.productId) || 0) + line.quantityProduced;
+    balances.set(line.productId, nextBoxBalance);
+    batch.check(ref('stock_ledger', ledgerId), { absent: true });
+    batch.set(ref('stock_ledger', ledgerId), { id: ledgerId, userId, itemType: 'BOX', itemId: line.productId, itemName: line.productName, date: data.date, type: 'IN', quantity: line.quantityProduced, unit: 'PCS', balanceAfter: nextBoxBalance, referenceNo: data.batchNumber, productionBatchId: id, productionLineId: line.id, productionRevision: nextRevision, notes: `Production Batch completed by ${data.karigarName}`, createdAt: now });
+    for (const m of line.materialsConsumed || []) {
       if (!m.quantity) continue;
       const item = inventoryItems.find((i: any) => i.id === m.materialId);
       const patti = item.isPatti || item.category === 'PATTI' || m.role === 'PATTI';
       const quantity = patti ? Math.round(m.quantity / item.piecesPerKg * 1000) / 1000 : m.quantity;
-      balances.set(item.id, Number(balances.get(item.id) || 0) - quantity);
-      const ledgerId = createId();
-      batch.set(ref('stock_ledger', ledgerId), { id: ledgerId, userId, itemType: collection(item.id) === 'materials' ? 'MATERIAL' : 'BOX', itemId: item.id, itemName: m.materialName, date: data.date, type: 'OUT', quantity, unit: patti ? 'KG' : m.unit, balanceAfter: balances.get(item.id), referenceNo: data.batchNumber, productionBatchId: id, productionLineId: l.id, notes: `Consumed in batch ${data.batchNumber} (${l.productName})`, createdAt: now });
+      const nextBalance = Number(balances.get(item.id) || 0) - quantity;
+      balances.set(item.id, nextBalance);
+      const materialLedgerId = createId();
+      batch.check(ref('stock_ledger', materialLedgerId), { absent: true });
+      batch.set(ref('stock_ledger', materialLedgerId), { id: materialLedgerId, userId, itemType: collection(item.id) === 'materials' ? 'MATERIAL' : 'BOX', itemId: item.id, itemName: m.materialName, date: data.date, type: 'OUT', quantity, unit: patti ? 'KG' : m.unit, balanceAfter: nextBalance, referenceNo: data.batchNumber, productionBatchId: id, productionLineId: line.id, productionRevision: nextRevision, notes: `Consumed in batch ${data.batchNumber} (${line.productName})`, createdAt: now });
     }
   }
   await batch.commit();

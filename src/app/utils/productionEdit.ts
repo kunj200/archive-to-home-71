@@ -42,6 +42,8 @@ export interface ProductionStockLedger {
   quantity: number;
   referenceNo?: string;
   productionBatchId?: string;
+  productionRevision?: number;
+  reversalOf?: string;
   notes?: string;
 }
 
@@ -50,11 +52,15 @@ export interface ProductionLedgerBatch {
   batchNumber: string;
   date: string;
   productId: string;
+  stockRevision?: number;
 }
 
-const isBatchEntry = (ledger: ProductionStockLedger, batch: ProductionLedgerBatch) =>
-  ledger.productionBatchId === batch.id ||
-  (!ledger.productionBatchId && ledger.referenceNo === batch.batchNumber && ledger.date === batch.date);
+const isBatchEntry = (ledger: ProductionStockLedger, batch: ProductionLedgerBatch) => {
+  const linked = ledger.productionBatchId === batch.id ||
+    (!ledger.productionBatchId && ledger.referenceNo === batch.batchNumber && ledger.date === batch.date);
+  if (!linked || ledger.reversalOf) return false;
+  return (ledger.productionRevision || 0) === (batch.stockRevision || 0);
+};
 
 /** Original material OUT entries only; deletion reversals are deliberately excluded. */
 export function findProductionMaterialLedger<T extends ProductionStockLedger>(ledgers: T[], batch: ProductionLedgerBatch): T[] {

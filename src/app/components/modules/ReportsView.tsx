@@ -2,6 +2,9 @@ import React, { useState } from 'react';
 import { useData } from '../../context/DataContext';
 import { formatINR, formatIndianNumber, formatDate, getTodayDate, UNIT_LABELS, EXPENSE_CATEGORIES } from '../../utils/formatters';
 import { calculateMaterialStockValue } from '../../utils/inventoryCalculations';
+import { buildFinancialTransactions, cashBankBalances } from '../../utils/financialTransactions';
+import { buildStockReconciliation } from '../../utils/stockReconciliation';
+import { StockHistory } from '../StockHistory';
 import { SupplierPayment, CustomerPayment } from '../../types';
 import {
   BarChart3,
@@ -27,6 +30,8 @@ export const ReportsView: React.FC = () => {
     sales,
     purchases,
     expenses,
+    wages,
+    stockLedger,
     supplierPayments,
     customerPayments,
     businessProfile,
@@ -44,17 +49,22 @@ export const ReportsView: React.FC = () => {
     | 'discounts_register'
     | 'cash_bank_report'
     | 'expense_breakdown'
+    | 'stock_reconciliation'
   >('stock_valuation');
+  const [historyItem, setHistoryItem] = useState<{ id: string; kind: 'MATERIAL' | 'BOX' } | null>(null);
 
   // Calculations
   const rawMaterialValue = calculateMaterialStockValue(materials);
   const readyBoxValue = products.reduce(
-    (sum, p) => sum + (p.currentStock || 0) * (p.estCost || p.salePrice * 0.6),
+    (sum, p) => sum + (p.currentStock || 0) * (p.estCost ?? 0),
     0
   );
   const totalStockAsset = rawMaterialValue + readyBoxValue;
+  const reconciliationRows = buildStockReconciliation(materials, products, stockLedger);
+  const reconciliationDifferences = reconciliationRows.filter((row) => Math.abs(row.difference) > 0.0001 || !row.hasMaster);
 
-  const totalBoxesProduced = productionBatches.reduce(
+  const activeProductionBatches = productionBatches.filter((batch) => (batch as any).status !== 'CANCELLED');
+  const totalBoxesProduced = activeProductionBatches.reduce(
     (sum, b) => sum + (b.quantityProduced || 0),
     0
   );
@@ -63,40 +73,9 @@ export const ReportsView: React.FC = () => {
   const totalPurchasesCost = purchases.reduce((sum, p) => sum + (p.finalPayable ?? p.totalAmount ?? 0), 0);
   const totalExpensesCost = expenses.reduce((sum, e) => sum + (e.amount || 0), 0);
 
-  // Cash and Bank Flows
-  const cashIn = (customerPayments || [])
-    .filter((cp: CustomerPayment) => cp.status !== 'REVERSED' && cp.paymentMode === 'CASH')
-    .reduce((s, cp: CustomerPayment) => s + (cp.amount || 0), 0) +
-    sales
-      .filter((s) => s.paymentMode === 'CASH' && (s.amountPaid || 0) > 0 && (!s.payments || s.payments.length === 0))
-      .reduce((s, sl) => s + (sl.amountPaid || 0), 0);
-
-  const cashOut = (supplierPayments || [])
-    .filter((sp: SupplierPayment) => sp.paymentMode === 'CASH')
-    .reduce((s, sp: SupplierPayment) => s + (sp.amount || 0), 0) +
-    purchases
-      .filter((p) => p.paymentMode === 'CASH' && (p.amountPaid || 0) > 0 && (!p.payments || p.payments.length === 0))
-      .reduce((s, pr) => s + (pr.amountPaid || 0), 0) +
-    expenses
-      .filter((e) => e.paymentMode === 'CASH')
-      .reduce((s, ex) => s + (ex.amount || 0), 0);
-
-  const bankIn = (customerPayments || [])
-    .filter((cp: CustomerPayment) => cp.status !== 'REVERSED' && cp.paymentMode !== 'CASH')
-    .reduce((s, cp: CustomerPayment) => s + (cp.amount || 0), 0) +
-    sales
-      .filter((s) => s.paymentMode !== 'CASH' && (s.amountPaid || 0) > 0 && (!s.payments || s.payments.length === 0))
-      .reduce((s, sl) => s + (sl.amountPaid || 0), 0);
-
-  const bankOut = (supplierPayments || [])
-    .filter((sp: SupplierPayment) => sp.paymentMode !== 'CASH')
-    .reduce((s, sp: SupplierPayment) => s + (sp.amount || 0), 0) +
-    purchases
-      .filter((p) => p.paymentMode !== 'CASH' && (p.amountPaid || 0) > 0 && (!p.payments || p.payments.length === 0))
-      .reduce((s, pr) => s + (pr.amountPaid || 0), 0) +
-    expenses
-      .filter((e) => e.paymentMode !== 'CASH')
-      .reduce((s, ex) => s + (ex.amount || 0), 0);
+  // The same deduplicated movements power Dashboard, Accounting and Reports.
+  const financialTransactions = buildFinancialTransactions({ sales, purchases, customerPayments, supplierPayments, wages, expenses });
+  const { cashIn, cashOut, bankIn, bankOut } = cashBankBalances(financialTransactions);
 
   return (
     <div className="space-y-6 pb-20 lg:pb-8">
@@ -126,6 +105,7 @@ export const ReportsView: React.FC = () => {
       <div className="flex items-center gap-2 overflow-x-auto pb-1 no-print">
         {[
           { id: 'stock_valuation', label: 'Stock Valuation / स्टॉक मूल्यांकन', icon: Boxes },
+          { id: 'stock_reconciliation', label: 'Stock Reconciliation / स्टॉक मिलान', icon: PackageCheck },
           { id: 'production_summary', label: 'Production / उत्पादन सारांश', icon: Layers },
           { id: 'sales_register', label: 'Sales Register / बिक्री बही', icon: Receipt },
           { id: 'purchase_register', label: 'Purchase Register / खरीद खाता', icon: ShoppingCart },
@@ -298,6 +278,45 @@ export const ReportsView: React.FC = () => {
           </div>
         )}
 
+        {/* READ-ONLY STOCK RECONCILIATION */}
+        {activeReport === 'stock_reconciliation' && (
+          <div className="space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <h3 className="font-extrabold text-base text-slate-900">Stock Reconciliation / स्टॉक मिलान</h3>
+                <p className="text-xs text-slate-500">Actual master stock versus signed ledger movements. No automatic correction is applied.</p>
+              </div>
+              <div className={`text-sm font-black ${reconciliationDifferences.length ? 'text-amber-700' : 'text-emerald-800'}`}>
+                {reconciliationDifferences.length} discrepancies
+              </div>
+            </div>
+            <div className="responsive-table max-w-full overflow-x-auto">
+              <table className="w-full text-left border-collapse text-xs border border-slate-200">
+                <thead><tr className="bg-slate-100 font-bold uppercase text-[10px] text-slate-600">
+                  {['Item', 'Opening', 'Purchased', 'Consumed', 'Produced', 'Sold', 'Adjustments', 'Current', 'Ledger', 'Difference', 'History'].map((label) => <th key={label} className="p-2 border border-slate-200 text-right first:text-left">{label}</th>)}
+                </tr></thead>
+                <tbody>
+                  {reconciliationRows.map((row) => (
+                    <tr key={`${row.itemId}:${row.unit}`} className={Math.abs(row.difference) > 0.0001 || !row.hasMaster ? 'bg-amber-50' : ''}>
+                      <td className="p-2 border border-slate-200 font-semibold text-slate-900">{row.itemName}<span className="block text-[10px] text-slate-500">{row.itemType} · {row.unit}{!row.hasMaster ? ' · Missing master' : ''}</span></td>
+                      <td className="p-2 border border-slate-200 text-right">{formatIndianNumber(row.openingStock)}</td>
+                      <td className="p-2 border border-slate-200 text-right">{formatIndianNumber(row.purchased)}</td>
+                      <td className="p-2 border border-slate-200 text-right">{formatIndianNumber(row.consumed)}</td>
+                      <td className="p-2 border border-slate-200 text-right">{formatIndianNumber(row.produced)}</td>
+                      <td className="p-2 border border-slate-200 text-right">{formatIndianNumber(row.sold)}</td>
+                      <td className="p-2 border border-slate-200 text-right">{formatIndianNumber(row.adjustments)}</td>
+                      <td className="p-2 border border-slate-200 text-right font-bold">{formatIndianNumber(row.currentStock)} {row.unit}</td>
+                      <td className="p-2 border border-slate-200 text-right">{formatIndianNumber(row.ledgerStock)} {row.unit}</td>
+                      <td className={`p-2 border border-slate-200 text-right font-black ${Math.abs(row.difference) > 0.0001 ? 'text-amber-800' : 'text-emerald-800'}`}>{formatIndianNumber(row.difference)}</td>
+                      <td className="p-2 border border-slate-200 text-right"><button type="button" onClick={() => setHistoryItem({ id: row.itemId, kind: row.itemType })} className="rounded-lg border border-slate-300 px-2 py-1 font-bold text-slate-700">View</button></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+
         {/* 2. PRODUCTION SUMMARY REPORT */}
         {activeReport === 'production_summary' && (
           <div className="space-y-4">
@@ -322,7 +341,7 @@ export const ReportsView: React.FC = () => {
                 </tr>
               </thead>
               <tbody>
-                {productionBatches.map((b) => (
+                {activeProductionBatches.map((b) => (
                   <tr key={b.id} className="border-b border-slate-200">
                     <td className="p-2 border border-slate-200">{formatDate(b.date)}</td>
                     <td className="p-2 font-mono font-bold border border-slate-200">{b.batchNumber}</td>
@@ -651,6 +670,7 @@ export const ReportsView: React.FC = () => {
           </div>
         )}
       </div>
+      {historyItem && <StockHistory initialItemId={historyItem.id} itemKind={historyItem.kind} onClose={() => setHistoryItem(null)} />}
     </div>
   );
 };

@@ -33,6 +33,7 @@ export const LabourWagesView: React.FC = () => {
   const [submitting, setSubmitting] = useState(false);
   const [payLabourOnly, setPayLabourOnly] = useState(false);
   const wageSubmissionInFlight = useRef(false);
+  const wageRequestId = useRef('');
 
   // New Worker Form
   const [name, setName] = useState('');
@@ -93,6 +94,7 @@ export const LabourWagesView: React.FC = () => {
     setWageStatus('PAID');
     setPaymentMode('CASH');
     setRemarks('');
+    wageRequestId.current = crypto.randomUUID();
     setShowWageModal(true);
   };
 
@@ -108,6 +110,7 @@ export const LabourWagesView: React.FC = () => {
     setWageStatus('PAID');
     setPaymentMode('CASH');
     setRemarks('');
+    wageRequestId.current = crypto.randomUUID();
     setShowWageModal(true);
   };
 
@@ -181,7 +184,8 @@ export const LabourWagesView: React.FC = () => {
         status: payLabourOnly ? 'PAID' : wageStatus,
         paymentMode,
         remarks: remarks.trim(),
-      });
+      }, wageRequestId.current);
+      wageRequestId.current = '';
       setShowWageModal(false);
     } catch (err) {
       console.error(err);

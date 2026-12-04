@@ -20,7 +20,8 @@ export const ProductionBOMView: React.FC = () => {
   const [batchBaseQty, setBatchBaseQty] = useState<number>(1000);
   const [labourCostPerUnit, setLabourCostPerUnit] = useState<number | ''>(2.5);
   const [printingCostPerUnit, setPrintingCostPerUnit] = useState<number | ''>(1.5);
-  const recipeProducts = products.filter(product => !isReadyMadeProduct(product) || product.id === editingBOM?.productId);
+  const activeBoms = boms.filter((bom) => (bom as any).isActive !== false);
+  const recipeProducts = products.filter(product => (product.isActive !== false && !isReadyMadeProduct(product)) || product.id === editingBOM?.productId);
   const selectedProduct = products.find(product => product.id === productId);
   const fixedLabourRate = fixedManufacturingLabourRate(selectedProduct);
   const [items, setItems] = useState<BOMItem[]>([
@@ -179,7 +180,7 @@ export const ProductionBOMView: React.FC = () => {
       </div>
 
       {/* BOM Cards List */}
-      {boms.length === 0 ? (
+      {activeBoms.length === 0 ? (
         <div className="bg-white rounded-3xl p-10 text-center border border-slate-200/80 shadow-xs space-y-3">
           <div className="w-12 h-12 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center mx-auto">
             <ScrollText className="w-6 h-6" />
@@ -199,7 +200,7 @@ export const ProductionBOMView: React.FC = () => {
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {boms.map((bom) => {
+          {activeBoms.map((bom) => {
             const targetProduct = products.find((p) => p.id === bom.productId);
             const linkedMaster = targetProduct || inventoryItems.find((item) => item.id === bom.productId);
             const margin =
@@ -234,12 +235,12 @@ export const ProductionBOMView: React.FC = () => {
                       <button
                         type="button"
                         onClick={() => {
-                          if (confirm(`Delete recipe for "${bom.boxName}"?`)) {
-                            deleteBOM(bom.id);
+                          if (confirm(`Archive recipe for "${bom.boxName}"? Its history will be preserved and the master link cleared.`)) {
+                            void deleteBOM(bom.id).catch((error) => alert(error?.message || 'Recipe could not be archived.'));
                           }
                         }}
                         className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
-                        title="Delete"
+                        title="Archive"
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>

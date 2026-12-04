@@ -1,5 +1,5 @@
 import { compareEntryDesc } from '../../utils/entrySort';
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { useData } from '../../context/DataContext';
 import { formatINR, formatDate, getTodayDate, EXPENSE_CATEGORIES } from '../../utils/formatters';
 import { Expense } from '../../types';
@@ -21,6 +21,7 @@ export const DailyExpensesView: React.FC = () => {
   const [selectedCat, setSelectedCat] = useState<string>('ALL');
   const [showAddModal, setShowAddModal] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const expenseRequestId = useRef('');
 
   // Form State
   const [title, setTitle] = useState('');
@@ -43,6 +44,7 @@ export const DailyExpensesView: React.FC = () => {
 
   const handleOpenAdd = () => {
     resetForm();
+    expenseRequestId.current = crypto.randomUUID();
     setShowAddModal(true);
   };
 
@@ -60,7 +62,8 @@ export const DailyExpensesView: React.FC = () => {
         paymentMode,
         paidTo: paidTo.trim(),
         notes: notes.trim(),
-      });
+      }, expenseRequestId.current);
+      expenseRequestId.current = '';
       setShowAddModal(false);
       resetForm();
     } catch (err) {
@@ -73,17 +76,18 @@ export const DailyExpensesView: React.FC = () => {
   const today = getTodayDate();
   const currentMonth = today.substring(0, 7);
 
-  const todayTotal = expenses
+  const activeExpenses = expenses.filter((expense) => expense.status !== 'REVERSED');
+  const todayTotal = activeExpenses
     .filter((e) => e.date === today)
     .reduce((sum, e) => sum + (e.amount || 0), 0);
 
-  const monthTotal = expenses
+  const monthTotal = activeExpenses
     .filter((e) => e.date && e.date.startsWith(currentMonth))
     .reduce((sum, e) => sum + (e.amount || 0), 0);
 
-  const totalAllTime = expenses.reduce((sum, e) => sum + (e.amount || 0), 0);
+  const totalAllTime = activeExpenses.reduce((sum, e) => sum + (e.amount || 0), 0);
 
-  const filteredExpenses = expenses
+  const filteredExpenses = activeExpenses
     .filter((e) => {
       const q = search.toLowerCase();
       const matchSearch =
@@ -136,7 +140,7 @@ export const DailyExpensesView: React.FC = () => {
         <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-xs col-span-2 md:col-span-1">
           <div className="text-[11px] font-bold text-slate-500 uppercase">Total Logged</div>
           <div className="text-lg font-black text-slate-900 mt-0.5">{formatINR(totalAllTime)}</div>
-          <div className="text-[10px] text-slate-400">अब तक के कुल खर्चे ({expenses.length} बिल)</div>
+          <div className="text-[10px] text-slate-400">अब तक के कुल खर्चे ({activeExpenses.length} बिल)</div>
         </div>
       </div>
 
@@ -236,12 +240,13 @@ export const DailyExpensesView: React.FC = () => {
                       <button
                         type="button"
                         onClick={() => {
-                          if (confirm(`Delete expense "${exp.title}"?`)) {
-                            deleteExpense(exp.id);
+                          const reason = window.prompt(`Reverse expense "${exp.title}"? Enter a reason. The original record will be retained.`, 'Incorrect expense entry');
+                          if (reason?.trim()) {
+                            void deleteExpense(exp.id, reason.trim()).catch((error) => alert(error?.message || 'Expense could not be reversed.'));
                           }
                         }}
                         className="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 cursor-pointer"
-                        title="Delete"
+                        title="Reverse expense"
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>

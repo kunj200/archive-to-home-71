@@ -477,6 +477,11 @@ export interface Expense {
   paymentMode: 'CASH' | 'UPI' | 'BANK_TRANSFER';
   paidTo?: string;
   notes?: string;
+  status?: 'ACTIVE' | 'REVERSED';
+  reversedAt?: string;
+  reversalReason?: string;
+  reversedBy?: string;
+  updatedAt?: string;
   createdAt: string;
 }
 

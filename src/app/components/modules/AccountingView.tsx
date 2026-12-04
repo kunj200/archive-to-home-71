@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import { useData } from '../../context/DataContext';
 import { formatINR, formatIndianNumber, formatDate, getTodayDate } from '../../utils/formatters';
 import { calculateMaterialStockValue } from '../../utils/inventoryCalculations';
+import { buildFinancialTransactions } from '../../utils/financialTransactions';
 import { SupplierPayment, CustomerPayment } from '../../types';
 import {
   BookOpenCheck,
@@ -62,14 +63,14 @@ export const AccountingView: React.FC = () => {
   const filteredSales = sales.filter((s) => filterByDate(s.date));
   const filteredPurchases = purchases.filter((p) => filterByDate(p.date));
   const filteredWages = wages.filter((w) => filterByDate(w.date));
-  const filteredExpenses = expenses.filter((e) => filterByDate(e.date));
+  const filteredExpenses = expenses.filter((e) => (e as any).status !== 'REVERSED' && filterByDate(e.date));
   const filteredSupplierPayments = (supplierPayments || []).filter((sp: SupplierPayment) => filterByDate(sp.date));
   const filteredCustomerPayments = (customerPayments || []).filter((cp: CustomerPayment) => cp.status !== 'REVERSED' && filterByDate(cp.date));
 
   // Calculations for P&L
   const totalSalesRevenue = filteredSales.reduce((sum, s) => sum + (s.finalPayable ?? s.totalAmount ?? 0), 0);
   const totalPurchasesCost = filteredPurchases.reduce((sum, p) => sum + (p.finalPayable ?? p.totalAmount ?? 0), 0);
-  const totalWagesCost = filteredWages.reduce((sum, w) => sum + (w.amount || 0), 0);
+  const totalWagesCost = filteredWages.filter((wage) => wage.status === 'PAID' && wage.type !== 'ADVANCE').reduce((sum, w) => sum + (w.amount || 0), 0);
   const totalExpensesCost = filteredExpenses.reduce((sum, e) => sum + (e.amount || 0), 0);
 
   const totalOperatingCosts = totalPurchasesCost + totalWagesCost + totalExpensesCost;
@@ -82,7 +83,7 @@ export const AccountingView: React.FC = () => {
   // Stock assets valuation
   const rawMaterialValuation = calculateMaterialStockValue(materials);
   const readyBoxValuation = products.reduce(
-    (sum, p) => sum + (p.currentStock || 0) * (p.estCost || p.salePrice * 0.6),
+    (sum, p) => sum + (p.currentStock || 0) * (p.estCost ?? 0),
     0
   );
   const totalAssetValuation = rawMaterialValuation + readyBoxValuation;
@@ -103,7 +104,7 @@ export const AccountingView: React.FC = () => {
     notes?: string;
   }
 
-  const registerEntries: RegisterItem[] = [];
+  const legacyRegisterEntries: RegisterItem[] = [];
 
   // 1. Initial down payment on Sales (if paid immediately on invoice creation)
   filteredSales.forEach((s) => {
@@ -111,7 +112,7 @@ export const AccountingView: React.FC = () => {
     if (s.payments && s.payments.length > 0) {
       s.payments.forEach((p, idx) => {
         const isCash = p.paymentMode === 'CASH';
-        registerEntries.push({
+        legacyRegisterEntries.push({
           id: `sale_p_${s.id}_${idx}`,
           date: p.date || s.date,
           title: `Sales Receipt: ${s.customerName}`,
@@ -128,7 +129,7 @@ export const AccountingView: React.FC = () => {
       });
     } else if (s.amountPaid && s.amountPaid > 0) {
       const isCash = s.paymentMode === 'CASH';
-      registerEntries.push({
+      legacyRegisterEntries.push({
         id: `sale_init_${s.id}`,
         date: s.date,
         title: `Sales Receipt: ${s.customerName}`,
@@ -146,7 +147,7 @@ export const AccountingView: React.FC = () => {
     // Bill-level sales discount
     const saleDiscount = s.totalDiscount || s.discount || 0;
     if (saleDiscount > 0) {
-      registerEntries.push({
+      legacyRegisterEntries.push({
         id: `sale_disc_${s.id}`,
         date: s.date,
         title: `Sales Discount Allowed: ${s.customerName}`,
@@ -164,7 +165,7 @@ export const AccountingView: React.FC = () => {
     // Settlement discounts on sale
     if (s.settlementDiscounts && s.settlementDiscounts.length > 0) {
       s.settlementDiscounts.forEach((sd, idx) => {
-        registerEntries.push({
+        legacyRegisterEntries.push({
           id: `sale_sd_${s.id}_${idx}`,
           date: sd.date || s.date,
           title: `Settlement Discount Allowed: ${s.customerName}`,
@@ -189,7 +190,7 @@ export const AccountingView: React.FC = () => {
     );
     if (!alreadyCaptured) {
       const isCash = cp.paymentMode === 'CASH';
-      registerEntries.push({
+      legacyRegisterEntries.push({
         id: `cp_${cp.id}`,
         date: cp.date,
         title: `Customer Khata Payment: ${cp.customerName}`,
@@ -205,7 +206,7 @@ export const AccountingView: React.FC = () => {
       });
 
       if (cp.settlementDiscount && cp.settlementDiscount > 0) {
-        registerEntries.push({
+        legacyRegisterEntries.push({
           id: `cp_disc_${cp.id}`,
           date: cp.date,
           title: `Settlement Discount Allowed: ${cp.customerName}`,
@@ -227,7 +228,7 @@ export const AccountingView: React.FC = () => {
     if (p.payments && p.payments.length > 0) {
       p.payments.forEach((pay, idx) => {
         const isCash = pay.paymentMode === 'CASH';
-        registerEntries.push({
+        legacyRegisterEntries.push({
           id: `pur_p_${p.id}_${idx}`,
           date: pay.date || p.date,
           title: `Purchase Payment: ${p.vendorName}`,
@@ -244,7 +245,7 @@ export const AccountingView: React.FC = () => {
       });
     } else if (p.amountPaid && p.amountPaid > 0) {
       const isCash = p.paymentMode === 'CASH';
-      registerEntries.push({
+      legacyRegisterEntries.push({
         id: `pur_init_${p.id}`,
         date: p.date,
         title: `Purchase Payment: ${p.vendorName}`,
@@ -262,7 +263,7 @@ export const AccountingView: React.FC = () => {
     // Purchase bill discount received
     const purDiscount = p.totalDiscount || 0;
     if (purDiscount > 0) {
-      registerEntries.push({
+      legacyRegisterEntries.push({
         id: `pur_disc_${p.id}`,
         date: p.date,
         title: `Purchase Discount Received: ${p.vendorName}`,
@@ -280,7 +281,7 @@ export const AccountingView: React.FC = () => {
     // Purchase settlement discounts
     if (p.settlementDiscounts && p.settlementDiscounts.length > 0) {
       p.settlementDiscounts.forEach((sd, idx) => {
-        registerEntries.push({
+        legacyRegisterEntries.push({
           id: `pur_sd_${p.id}_${idx}`,
           date: sd.date || p.date,
           title: `Settlement Discount Received: ${p.vendorName}`,
@@ -304,7 +305,7 @@ export const AccountingView: React.FC = () => {
     );
     if (!alreadyCaptured) {
       const isCash = sp.paymentMode === 'CASH';
-      registerEntries.push({
+      legacyRegisterEntries.push({
         id: `sp_${sp.id}`,
         date: sp.date,
         title: `Supplier Payment Out: ${sp.supplierName}`,
@@ -320,7 +321,7 @@ export const AccountingView: React.FC = () => {
       });
 
       if (sp.settlementDiscount && sp.settlementDiscount > 0) {
-        registerEntries.push({
+        legacyRegisterEntries.push({
           id: `sp_disc_${sp.id}`,
           date: sp.date,
           title: `Settlement Discount Received: ${sp.supplierName}`,
@@ -340,7 +341,7 @@ export const AccountingView: React.FC = () => {
   // 5. Karigar & Staff Wages
   filteredWages.forEach((w) => {
     const isCash = (w as any).paymentMode ? (w as any).paymentMode === 'CASH' : true;
-    registerEntries.push({
+    legacyRegisterEntries.push({
       id: `wage_${w.id}`,
       date: w.date,
       title: `Staff / Karigar Wage: ${w.workerName}`,
@@ -358,7 +359,7 @@ export const AccountingView: React.FC = () => {
   // 6. Factory Operating Expenses
   filteredExpenses.forEach((e) => {
     const isCash = e.paymentMode === 'CASH';
-    registerEntries.push({
+    legacyRegisterEntries.push({
       id: `exp_${e.id}`,
       date: e.date,
       title: `Factory Expense: ${e.title}`,
@@ -372,6 +373,23 @@ export const AccountingView: React.FC = () => {
       notes: e.notes,
     });
   });
+
+  const registerEntries: RegisterItem[] = buildFinancialTransactions({ sales, purchases, customerPayments, supplierPayments, wages, expenses })
+    .filter((transaction) => filterByDate(transaction.date))
+    .map((transaction) => ({
+      id: transaction.id,
+      date: transaction.date,
+      title: transaction.category,
+      subtitle: transaction.referenceNo || transaction.sourceId,
+      partyName: transaction.partyName,
+      type: transaction.direction,
+      channel: transaction.channel,
+      mode: transaction.mode,
+      referenceNo: transaction.referenceNo,
+      amount: transaction.amount,
+      category: transaction.category,
+      notes: transaction.notes,
+    }));
 
   // Sort chronological descending
   registerEntries.sort(compareEntryDesc);
@@ -584,7 +602,7 @@ export const AccountingView: React.FC = () => {
         </div>
 
         <div className="bg-white p-3.5 rounded-2xl border border-slate-200/80 shadow-xs">
-          <div className="text-[11px] font-bold text-slate-500 uppercase">Net Profit (P&L)</div>
+          <div className="text-[11px] font-bold text-slate-500 uppercase">Purchases-Based Operating Summary</div>
           <div
             className={`text-base sm:text-lg font-black mt-0.5 ${
               netEarnings >= 0 ? 'text-emerald-800' : 'text-rose-700'
@@ -592,7 +610,7 @@ export const AccountingView: React.FC = () => {
           >
             {formatINR(netEarnings)}
           </div>
-          <div className="text-[10px] text-slate-500">कुल बिक्री - कुल लागत</div>
+          <div className="text-[10px] text-slate-500">Sales less purchases, paid wages and expenses; not COGS-based net profit</div>
         </div>
       </div>
 
@@ -604,10 +622,10 @@ export const AccountingView: React.FC = () => {
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <h3 className="font-extrabold text-base text-slate-900 flex items-center gap-2">
                 <Scale className="w-5 h-5 text-emerald-800" />
-                <span>Profit & Loss / लाभ-हानि</span>
+                <span>Operating Summary / परिचालन सारांश</span>
               </h3>
               <span className="text-[10px] font-bold uppercase bg-slate-100 px-2 py-0.5 rounded-full text-slate-600">
-                P&L Account
+                Purchases-based · not COGS P&L
               </span>
             </div>
 
@@ -653,7 +671,7 @@ export const AccountingView: React.FC = () => {
             <div className="flex items-center justify-between">
               <div>
                 <span className="text-[10px] font-extrabold uppercase text-slate-400 block">
-                  Net Factory Profit (शुद्ध लाभ)
+                  Operating Surplus / Deficit (परिचालन शेष)
                 </span>
                 <div
                   className={`text-xl font-black ${
@@ -668,7 +686,7 @@ export const AccountingView: React.FC = () => {
                   netEarnings >= 0 ? 'bg-emerald-100 text-emerald-900' : 'bg-rose-100 text-rose-900'
                 }`}
               >
-                {netEarnings >= 0 ? 'In Profit / मुनाफ़े में' : 'Loss / घाटा'}
+                {netEarnings >= 0 ? 'Surplus / अधिशेष' : 'Deficit / न्यूनता'}
               </span>
             </div>
           </div>

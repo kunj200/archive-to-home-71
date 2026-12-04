@@ -67,6 +67,7 @@ export function calculateLabourPayroll(
   workers.forEach((worker) => ensureWorkerRow(worker.id, worker.name));
 
   productionBatches.forEach((batch) => {
+    if ((batch as any).status === 'CANCELLED') return;
     let row: MutableBalance;
 
     if (batch.karigarId) {

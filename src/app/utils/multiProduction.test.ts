@@ -162,12 +162,15 @@ describe('atomic production persistence', () => {
     const store = e.store as Map<string, any>;
     store.set('products/p1', { ...products[0], currentStock: 20 });
     store.set('production_batches/batch', old);
+    store.set('stock_ledger/box-batch', { id: 'box-batch', userId: 'u', itemType: 'BOX', itemId: 'p1', itemName: 'P1', date: old.date, type: 'IN', quantity: 100, unit: 'PCS', balanceAfter: 100, referenceNo: old.batchNumber, productionBatchId: old.id, notes: 'Production Batch completed', createdAt: old.createdAt });
+    (e.env as any).stockLedger = [store.get('stock_ledger/box-batch')];
     e.env.productionBatches = [old] as any;
     await saveProductionTransaction(e.env, { ...parent(revised), lines: revised }, old);
     expect(e.store.get('products/p1').currentStock).toBe(-30);
     const boxEntries = [...e.store.values()].filter(value => value.itemType === 'BOX' && value.itemId === 'p1');
-    expect(boxEntries).toHaveLength(1);
-    expect(boxEntries[0]).toMatchObject({ type: 'IN', quantity: 50, balanceAfter: -30, productionBatchId: 'batch' });
+    expect(boxEntries).toHaveLength(3);
+    expect(boxEntries.find((entry) => entry.type === 'OUT')).toMatchObject({ quantity: 100, reversalOf: 'box-batch' });
+    expect(boxEntries.find((entry) => entry.productionRevision === 1)).toMatchObject({ type: 'IN', quantity: 50, balanceAfter: -30, productionBatchId: 'batch' });
     expect(e.store.get('production_batches/batch').quantityProduced).toBe(250);
   });
   it('enforces the fixed standard-box labour rate inside the atomic save', async () => {

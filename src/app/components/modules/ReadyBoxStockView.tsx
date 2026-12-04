@@ -23,12 +23,9 @@ export const ReadyBoxStockView: React.FC = () => {
     materials,
     inventoryItems,
     boms,
-    addProduct,
-    updateProduct,
     deleteProduct,
     adjustProductStock,
-    addBOM,
-    updateBOM,
+    saveProductWithBOM,
   } = useData();
 
   const [historyItemId, setHistoryItemId] = useState<string | null>(null);
@@ -41,6 +38,7 @@ export const ReadyBoxStockView: React.FC = () => {
   const [adjustReason, setAdjustReason] = useState('Physical Stock Audit / स्टॉक मिलान');
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const productSaveRequestId = React.useRef('');
 
   // Form State
   const [name, setName] = useState('');
@@ -136,10 +134,12 @@ export const ReadyBoxStockView: React.FC = () => {
   const handleOpenAdd = () => {
     resetForm();
     applyPresetForSize('1 KG');
+    productSaveRequestId.current = crypto.randomUUID();
     setShowAddModal(true);
   };
 
   const handleOpenEdit = (p: Product) => {
+    productSaveRequestId.current = crypto.randomUUID();
     setEditingProduct(p);
     setName(p.name);
     setNameHindi(p.nameHindi || '');
@@ -206,16 +206,12 @@ export const ReadyBoxStockView: React.FC = () => {
         pattiQty: 1,
       };
 
-      let targetProdId = editingProduct?.id;
-      if (editingProduct) {
-        await updateProduct(editingProduct.id, payload);
-      } else {
-        targetProdId = await addProduct(payload);
-      }
+      const targetProdId = editingProduct?.id || productSaveRequestId.current;
+      const existingBOM = boms.find((b) => b.productId === targetProdId && (b as any).isActive !== false);
+      let bomPayload: any = null;
 
-      // Automatically sync or create associated BOM recipe
-      if (targetProdId && bottomMaterialId && foldingMaterialId && pattiMaterialId) {
-        const existingBOM = boms.find((b) => b.productId === targetProdId);
+      // Product, opening ledger and recipe are saved by one atomic action.
+      if (bottomMaterialId && foldingMaterialId && pattiMaterialId) {
         const bomItems = [
           {
             materialId: bottomMaterialId,
@@ -243,7 +239,7 @@ export const ReadyBoxStockView: React.FC = () => {
           },
         ];
 
-        const bomPayload = {
+        bomPayload = {
           boxName: name.trim(),
           productId: targetProdId,
           batchBaseQty: 1,
@@ -267,17 +263,18 @@ export const ReadyBoxStockView: React.FC = () => {
             quantity: 1,
           },
         };
-
-        if (existingBOM) {
-          await updateBOM(existingBOM.id, bomPayload);
-        } else {
-          await addBOM(bomPayload);
-        }
       }
 
+      await saveProductWithBOM(payload, bomPayload, {
+        ...(editingProduct ? { productId: editingProduct.id } : {}),
+        ...(existingBOM ? { bomId: existingBOM.id } : {}),
+        requestId: productSaveRequestId.current,
+      });
+      productSaveRequestId.current = '';
       setShowAddModal(false);
       resetForm();
-    } catch (err) {
+    } catch (err: any) {
+      alert(err?.message || 'Product and recipe could not be saved. No records were changed.');
       console.error(err);
     } finally {
       setSubmitting(false);
@@ -553,12 +550,12 @@ export const ReadyBoxStockView: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => {
-                      if (confirm(`Delete sweet box "${p.name}"?`)) {
-                        deleteProduct(p.id);
+                      if (confirm(`Archive sweet box "${p.name}"? Historical transactions and stock ledger entries will be preserved.`)) {
+                        void deleteProduct(p.id).catch((error) => alert(error?.message || 'Product could not be archived.'));
                       }
                     }}
                     className="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 cursor-pointer"
-                    title="Delete"
+                    title="Archive"
                   >
                     <Trash2 className="w-4 h-4" />
                   </button>
@@ -821,6 +818,8 @@ export const ReadyBoxStockView: React.FC = () => {
                     type="number"
                     min="0"
                     required
+                    disabled={Boolean(editingProduct)}
+                    title={editingProduct ? 'Use Adjust Stock to change quantity with a ledger entry.' : 'Opening stock'}
                     value={currentStock}
                     onChange={(e) => setCurrentStock(e.target.value === '' ? '' : Number(e.target.value))}
                     className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs lg:text-sm font-bold focus:ring-2 focus:ring-emerald-500 focus:outline-none"

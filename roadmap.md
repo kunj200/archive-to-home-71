@@ -177,3 +177,11 @@
 - [x] Resolve source document and exact line by stored identifiers, with safe legacy matching and no guessed links; legacy MB-02 has no separate line IDs and resolves its unique material ID to item 8.
 - [x] Show the selected source line before the complete bill and retain the original ledger details when source values differ; MB-02 source Patti is 0 KG at ₹0 while its ledger records 100 KG at ₹2.50, both preserved.
 - [x] Passed 17 focused tests and signed-in desktop/390px MB-02 checks, zero write requests or page errors; all 1,305 records retain fingerprint 647254292cc9fd7f42f3165d5057b9f8. Transaction date is 1 November; 15 November is its IST creation time.
+
+# Complete ERP audit and functionality repair
+
+- [ ] Audit inventory, purchases, production, sales, khata, labour, expenses, reports, product/BOM, security and failure paths against the uploaded requirements.
+- [ ] Implement only evidenced code fixes while preserving all existing records, business rules, authentication and backend architecture.
+- [ ] Add focused synthetic regression tests for each repaired rule, including rollback, duplicate lines, units, reconciliation and payment reversal.
+- [ ] Run the relevant test suites and browser workflows without retaining temporary records; verify genuine data remains unchanged.
+- [ ] Report fixed defects, changed files, checks, remaining risks and any manual verification honestly.

@@ -71,7 +71,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     const dayLabel = d.toLocaleDateString('en-IN', { weekday: 'short' });
 
     const prodCount = productionBatches
-      .filter((b) => b.date === dateStr)
+      .filter((b) => (b as any).status !== 'CANCELLED' && b.date === dateStr)
       .reduce((sum, b) => sum + (b.quantityProduced || 0), 0);
 
     const saleAmount = sales
@@ -96,7 +96,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     .sort((a, b) => Number(b.currentStock < 0) - Number(a.currentStock < 0) || a.currentStock - b.currentStock);
 
   // Recent production batches
-  const recentBatches = [...productionBatches]
+  const recentBatches = productionBatches
+    .filter((batch) => (batch as any).status !== 'CANCELLED')
     .sort(compareEntryDesc)
     .slice(0, 4);
 

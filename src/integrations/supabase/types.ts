@@ -18,15 +18,16 @@ export type Database = {
         Row: {
           collection: string
           created_at: string
-          data: Json
+          data: NonNullable<Json>
           id: string
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           collection: string
           created_at?: string
-          data?: Json
+          data?: NonNullable<Json>
           id: string
           updated_at?: string
           user_id?: string
@@ -34,7 +35,7 @@ export type Database = {
         Update: {
           collection?: string
           created_at?: string
-          data?: Json
+          data?: NonNullable<Json>
           id?: string
           updated_at?: string
           user_id?: string

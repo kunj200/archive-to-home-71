@@ -45,7 +45,7 @@ export const RawMaterialPurchaseView: React.FC = () => {
     deletePurchase,
     recordSupplierPayment,
   } = useData();
-  const purchasableItems = [...materials, ...products.filter((product) => isReadyMadeProduct(product))];
+  const purchasableItems = [...materials.filter((material) => material.isActive !== false), ...products.filter((product) => product.isActive !== false && isReadyMadeProduct(product))];
   const isReadyMadeItem = (id: string) => products.some((product) => product.id === id && isReadyMadeProduct(product));
 
   const [search, setSearch] = useState('');
@@ -557,15 +557,30 @@ export const RawMaterialPurchaseView: React.FC = () => {
       if (viewingPurchase && viewingPurchase.id === editingPurchase.id) {
         setViewingPurchase({ ...viewingPurchase, ...changes });
       }
-    } catch (err) {
+    } catch (err: any) {
+      alert(err?.message || 'Purchase could not be updated. No records were changed.');
       console.error('Error updating purchase bill:', err);
     } finally {
       setSubmitting(false);
     }
   };
 
-  // Filter purchases
-  const filteredPurchases = purchases
+  const handleDeletePurchase = async (purchase: Purchase) => {
+    if (submitting) return;
+    if (!confirm(`Cancel purchase bill "${purchase.billNo || purchase.vendorName}" and reverse its stock? The original bill and ledger history will be retained.`)) return;
+    setSubmitting(true);
+    try {
+      await deletePurchase(purchase.id);
+    } catch (error: any) {
+      alert(error?.message || 'Purchase could not be cancelled. No records were changed.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  // Cancelled bills remain in the database for audit but do not affect active totals.
+  const activePurchases = purchases.filter((purchase) => (purchase as any).status !== 'CANCELLED');
+  const filteredPurchases = activePurchases
     .filter((p) => {
       const q = search.toLowerCase();
       const items = p.items || [];
@@ -579,8 +594,8 @@ export const RawMaterialPurchaseView: React.FC = () => {
     })
     .sort(compareEntryDesc);
 
-  const totalSpent = purchases.reduce((sum, p) => sum + (p.totalAmount || 0), 0);
-  const totalBalanceDue = purchases.reduce((sum, p) => sum + (p.balanceDue || 0), 0);
+  const totalSpent = activePurchases.reduce((sum, p) => sum + (p.totalAmount || 0), 0);
+  const totalBalanceDue = activePurchases.reduce((sum, p) => sum + (p.balanceDue || 0), 0);
 
   return (
     <div className="space-y-6 pb-20 lg:pb-8">
@@ -841,14 +856,13 @@ export const RawMaterialPurchaseView: React.FC = () => {
 
                           <button
                             type="button"
+                            disabled={submitting}
                             onClick={(e) => {
                               e.stopPropagation();
-                              if (confirm(`Delete purchase bill "${p.billNo || p.vendorName}"?`)) {
-                                deletePurchase(p.id);
-                              }
+                              void handleDeletePurchase(p);
                             }}
-                            className="p-1.5 rounded-xl bg-slate-100 hover:bg-red-100 text-red-600 cursor-pointer"
-                            title="Delete Bill"
+                            className="p-1.5 rounded-xl bg-slate-100 hover:bg-red-100 text-red-600 cursor-pointer disabled:opacity-50"
+                            title="Cancel bill and reverse stock"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>

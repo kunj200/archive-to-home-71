@@ -50,11 +50,10 @@ export const ProductionManagementView: React.FC = () => {
   const selectedWorker = getSelectedProductionWorker(workers, karigarId);
   const hasUnavailableSavedWorker = Boolean(editingBatch && karigarId && karigarName && !selectedWorker);
   const historicalProductIds = new Set(editingBatch ? productionLines(editingBatch).map(line => line.productId) : []);
-  const productionProducts = products.filter(product => !isReadyMadeProduct(product) || historicalProductIds.has(product.id));
+  const productionProducts = products.filter(product => (product.isActive !== false && !isReadyMadeProduct(product)) || historicalProductIds.has(product.id));
 
   const [lines, setLines] = useState<ProductionLine[]>([]);
   const savingRef = useRef(false);
-  const [overrideNegativeStock, setOverrideNegativeStock] = useState(false);
   const makeLine = (id: string, quantity: number, saved?: ProductionLine) => {
     const product = products.find(p => p.id === id);
     if (!product) return { id: saved?.id || crypto.randomUUID(), productId: '', productName: '', quantityProduced: quantity, totalMaterialCost: 0, totalLabourCost: 0, unitCost: 0, materialsConsumed: [] };
@@ -106,7 +105,6 @@ export const ProductionManagementView: React.FC = () => {
     setKarigarId('');
     setKarigarName('');
     setNotes('');
-    setOverrideNegativeStock(false);
     setEditingBatch(null);
     const none = new Map<string, number>();
     setRestoredStock(none);
@@ -123,7 +121,6 @@ export const ProductionManagementView: React.FC = () => {
     setKarigarId(getSavedProductionWorkerId(b, workers));
     setKarigarName(b.karigarName || workers.find((worker) => worker.id === b.karigarId)?.name || '');
     setNotes(b.notes || '');
-    setOverrideNegativeStock(false);
     setLines(productionLines(b).map(line => ({ ...line, materialsConsumed: (line.materialsConsumed || []).map(m => ({ ...m })) }))); 
     setShowAddModal(true);
   };
@@ -149,10 +146,8 @@ export const ProductionManagementView: React.FC = () => {
       return;
     }
 
-    if (hasInsufficientStock && !overrideNegativeStock) {
-      alert(
-        `कच्चे माल का स्टॉक कम है (Insufficient Stock)! कृपया मात्रा समायोजित करें या आपातकालीन ओवरराइड चेक करें।`
-      );
+    if (hasInsufficientStock) {
+      alert('कच्चे माल का स्टॉक कम है (Insufficient Stock). Reduce quantities or add stock before saving. No records were changed.');
       return;
     }
 
@@ -176,7 +171,6 @@ export const ProductionManagementView: React.FC = () => {
         unitCost,
         notes: notes.trim(),
         materialsConsumed: lines.flatMap(l => l.materialsConsumed || []),
-        allowNegativeStock: overrideNegativeStock,
       });
       setShowAddModal(false);
       setEditingBatch(null);
@@ -204,7 +198,8 @@ export const ProductionManagementView: React.FC = () => {
   };
 
   // Filter batches
-  const filteredBatches = productionBatches
+  const activeBatches = productionBatches.filter((batch) => (batch as any).status !== 'CANCELLED');
+  const filteredBatches = activeBatches
     .filter((b) => {
       const q = search.toLowerCase();
       return (
@@ -215,7 +210,7 @@ export const ProductionManagementView: React.FC = () => {
     })
     .sort(compareEntryDesc);
 
-  const totalBoxesProduced = productionBatches.reduce(
+  const totalBoxesProduced = activeBatches.reduce(
     (sum, b) => sum + (b.quantityProduced || 0),
     0
   );
@@ -455,7 +450,7 @@ export const ProductionManagementView: React.FC = () => {
               {hasUnconfiguredPatti && <p role="alert" className="text-xs font-bold text-destructive">Patti conversion not configured. Set Pieces per KG before production.</p>}
               {hasInsufficientStock && <div role="alert" className="space-y-2 text-xs text-destructive">
                 {shortages.map(s => <p key={s.materialId}>{s.name}: shortage {s.shortBy} {s.unit} across this batch.</p>)}
-                <label className="flex items-start gap-2"><input type="checkbox" checked={overrideNegativeStock} onChange={e => setOverrideNegativeStock(e.target.checked)} />Allow Emergency Override / आपातकालीन ओवरराइड</label>
+                <p className="font-semibold">Raw-material shortages always block saving. No negative-stock override is available.</p>
               </div>}
               <div className="space-y-2 border-y border-border py-4 text-xs text-foreground">
                 {[
@@ -491,9 +486,9 @@ export const ProductionManagementView: React.FC = () => {
                 </Button>
                 <Button
                   type="submit"
-                  disabled={invalidLines || !selectedWorker || hasUnconfiguredPatti || submitting || (hasInsufficientStock && !overrideNegativeStock)}
+                  disabled={invalidLines || !selectedWorker || hasUnconfiguredPatti || submitting || hasInsufficientStock}
                   className={`flex-1 py-3 rounded-xl font-bold text-xs shadow-md transition-all cursor-pointer ${
-                    !selectedWorker || hasUnconfiguredPatti || (hasInsufficientStock && !overrideNegativeStock)
+                    !selectedWorker || hasUnconfiguredPatti || hasInsufficientStock
                       ? 'bg-slate-300 text-slate-500 cursor-not-allowed'
                       : 'bg-emerald-700 hover:bg-emerald-800 text-white active:scale-98'
                   }`}
@@ -504,7 +499,7 @@ export const ProductionManagementView: React.FC = () => {
                     ? 'Select Karigar / Supervisor'
                     : hasUnconfiguredPatti
                     ? '⚠️ पट्टी रूपांतरण सेट करें (उत्पादन ब्लॉक)'
-                    : hasInsufficientStock && !overrideNegativeStock
+                    : hasInsufficientStock
                     ? 'Fix Insufficient Stock'
                     : editingBatch ? 'Save Batch Changes / बदलाव सुरक्षित करें' : 'Confirm Production / उत्पादन पूरा करें'}
                 </Button>

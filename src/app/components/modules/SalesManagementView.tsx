@@ -334,6 +334,9 @@ export const SalesManagementView: React.FC = () => {
 
   const totalSalesRevenue = sales.reduce((sum, s) => sum + (s.totalAmount || 0), 0);
   const totalOutstanding = sales.reduce((sum, s) => sum + (s.balanceDue || 0), 0);
+  const totalCashCollected = sales.reduce((sum, sale) => sum + (sale.payments?.length
+    ? sale.payments.filter((payment) => payment.status !== 'REVERSED').reduce((paid, payment) => paid + (payment.amount || 0), 0)
+    : (sale.amountPaid || 0)), 0);
 
   const shareOnWhatsApp = (sale: Sale) => {
     const rawPhone = sale.customerPhone ? sale.customerPhone.replace(/[^0-9]/g, '') : '';
@@ -400,7 +403,7 @@ export const SalesManagementView: React.FC = () => {
         <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-xs">
           <div className="text-[11px] font-bold text-slate-500 uppercase">Cash Collected</div>
           <div className="text-lg font-black text-emerald-800 mt-0.5">
-            {formatINR(totalSalesRevenue - totalOutstanding)}
+            {formatINR(totalCashCollected)}
           </div>
           <div className="text-[10px] text-emerald-700">प्राप्त नकद / UPI भुगतान</div>
         </div>

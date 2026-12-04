@@ -46,7 +46,6 @@ export const SupplierMasterView: React.FC = () => {
     recordSupplierPayment,
     editSupplierPayment,
     deleteSupplierPayment,
-    cleanupSupplierPaymentsAndReconcile,
   } = useData();
 
   // Primary active tab inside Supplier module
@@ -78,9 +77,6 @@ export const SupplierMasterView: React.FC = () => {
   const [deleteReason, setDeleteReason] = useState('Payment deleted by authorized user');
   const [deleteError, setDeleteError] = useState('');
 
-  // Cleanup Confirmation Modal
-  const [showCleanupConfirmModal, setShowCleanupConfirmModal] = useState(false);
-  const [cleanupSuccessMessage, setCleanupSuccessMessage] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   // Add / Edit Supplier Form State
@@ -643,22 +639,6 @@ export const SupplierMasterView: React.FC = () => {
     }
   };
 
-  // Execute Cleanup & Reconciliation (Only runs upon explicit approval in UI!)
-  const handleExecuteCleanup = async () => {
-    setSubmitting(true);
-    try {
-      const res = await cleanupSupplierPaymentsAndReconcile();
-      setShowCleanupConfirmModal(false);
-      setCleanupSuccessMessage(
-        `सफलतापूर्वक ${res.deletedCount} पुराने भुगतान हटाए गए। सभी ${res.reconciledSuppliers} सप्लायर के बकाये को कुल ${res.updatedBills} खरीद बिलों के आधार पर रीकंसाइल कर दिया गया है!`
-      );
-    } catch (err) {
-      console.error(err);
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
   return (
     <div className="space-y-6 pb-20 lg:pb-8">
       {/* Top Header */}
@@ -1039,22 +1019,11 @@ export const SupplierMasterView: React.FC = () => {
               </div>
             </div>
 
-            <button
-              type="button"
-              onClick={() => setShowCleanupConfirmModal(true)}
-              className="px-4 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 active:scale-95 text-white font-bold text-xs shadow-md transition-all flex items-center gap-1.5 cursor-pointer"
-            >
-              <AlertTriangle className="w-4 h-4" />
-              <span>स्वीकृत रीसेट लागू करें / Execute Approved Cleanup</span>
-            </button>
-          </div>
-
-          {cleanupSuccessMessage && (
-            <div className="p-4 bg-emerald-50 border border-emerald-200 rounded-2xl text-emerald-900 text-xs font-bold flex items-center gap-2">
-              <CheckCircle2 className="w-5 h-5 text-emerald-700 shrink-0" />
-              <span>{cleanupSuccessMessage}</span>
+            <div className="px-4 py-2.5 rounded-xl bg-slate-100 border border-slate-200 text-slate-700 font-bold text-xs flex items-center gap-1.5">
+              <ShieldCheck className="w-4 h-4 text-emerald-700" />
+              <span>Read-only preview — use audited Edit/Delete on individual payments</span>
             </div>
-          )}
+          </div>
 
           {/* Safety Checklist Card */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -1849,53 +1818,6 @@ export const SupplierMasterView: React.FC = () => {
                   {submitting ? 'हटा रहे हैं...' : 'हां, हटाएं / Confirm Delete'}
                 </button>
               </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* ============================================================== */}
-      {/* CLEANUP EXECUTION APPROVAL MODAL                               */}
-      {/* ============================================================== */}
-      {showCleanupConfirmModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          <div
-            className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs"
-            onClick={() => setShowCleanupConfirmModal(false)}
-          />
-          <div className="relative bg-white rounded-3xl max-w-lg w-full shadow-2xl p-6 z-10 animate-in zoom-in-95">
-            <h3 className="text-base sm:text-lg font-extrabold text-amber-900 flex items-center gap-2 mb-2">
-              <AlertTriangle className="w-5 h-5 text-amber-600" />
-              <span>पुराने भुगतान रीसेट करने की पुष्टि करें (Confirm Cleanup)</span>
-            </h3>
-
-            <div className="text-xs text-slate-600 space-y-2 mb-4">
-              <p>
-                आप कुल <strong className="text-slate-900">{supplierPayments.length} पुरानी भुगतान प्रविष्टियां</strong> हटाने जा रहे हैं ताकि आप नए सिस्टम के अनुसार भुगतान पुनः दर्ज कर सकें।
-              </p>
-              <div className="p-3 bg-amber-50 rounded-xl border border-amber-200 space-y-1 font-semibold text-amber-950">
-                <div>✓ सभी <strong>{purchases.length} खरीद बिल</strong> पूरी तरह सुरक्षित रहेंगे।</div>
-                <div>✓ सप्लायर बकाये की पुनर्गणना खरीद बिलों के आधार पर की जाएगी।</div>
-                <div>✓ ग्राहक, बिक्री, स्टॉक और खर्च में कोई बदलाव नहीं होगा।</div>
-              </div>
-            </div>
-
-            <div className="flex gap-2 pt-2 border-t border-slate-100">
-              <button
-                type="button"
-                onClick={() => setShowCleanupConfirmModal(false)}
-                className="flex-1 py-2.5 rounded-xl border border-slate-200 text-slate-600 text-xs font-bold hover:bg-slate-50 cursor-pointer"
-              >
-                रद्द करें / Cancel
-              </button>
-              <button
-                type="button"
-                disabled={submitting}
-                onClick={handleExecuteCleanup}
-                className="flex-1 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
-              >
-                {submitting ? 'प्रक्रिया जारी है...' : 'हां, रीसेट लागू करें / Execute'}
-              </button>
             </div>
           </div>
         </div>
