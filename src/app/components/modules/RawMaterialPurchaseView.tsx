@@ -170,6 +170,7 @@ export const RawMaterialPurchaseView: React.FC = () => {
   const [singleMatId, setSingleMatId] = useState(materials[0]?.id || '');
   const [singleQty, setSingleQty] = useState<number | ''>('');
   const [singleRate, setSingleRate] = useState<number | ''>('');
+  const [singleUnitOverride, setSingleUnitOverride] = useState<'KG' | 'PCS' | ''>('');
 
   // Edit Purchase State
   const [editBillNo, setEditBillNo] = useState('');
@@ -196,6 +197,12 @@ export const RawMaterialPurchaseView: React.FC = () => {
   });
   const editDerivedStatus: 'PAID' | 'PARTIAL' | 'CREDIT' =
     editTotals.balanceDue <= 0 ? 'PAID' : editTotals.amountPaid > 0 ? 'PARTIAL' : 'CREDIT';
+
+  // Patti stays in KG and ready-made boxes in PCS; other items let the user pick KG or PCS.
+  const isUnitLocked = (materialId?: string) => {
+    const mat = purchasableItems.find((m) => m.id === materialId);
+    return Boolean(mat && (isReadyMadeProduct(mat) || mat.isPatti || mat.category === 'PATTI' || mat.materialRole === 'PATTI'));
+  };
 
   // Helper to safely get all items from a purchase bill
   const getPurchaseItems = (p: Purchase): PurchaseItem[] => {
@@ -275,6 +282,8 @@ export const RawMaterialPurchaseView: React.FC = () => {
       updated[index].unit = readyMade ? 'PCS' : mat?.isPatti || mat?.category === 'PATTI' ? 'KG' : mat?.unit || mat?.sellingUnit || 'PCS';
       updated[index].rate = defaultRate;
       updated[index].amount = Math.round(updated[index].quantity * defaultRate * 100) / 100;
+    } else if (field === 'unit') {
+      updated[index].unit = val === 'KG' ? 'KG' : 'PCS';
     } else if (field === 'quantity') {
       const q = typeof val === 'number' ? val : 0;
       updated[index].quantity = q;
@@ -328,7 +337,9 @@ export const RawMaterialPurchaseView: React.FC = () => {
     selectedSingleMat?.category === 'PATTI' ||
     selectedSingleMat?.materialRole === 'PATTI'
   );
-  const singleUnit = isReadyMadeProduct(selectedSingleMat) ? 'PCS' : isSinglePatti ? 'KG' : selectedSingleMat?.unit || selectedSingleMat?.sellingUnit || 'PCS';
+  const singleUnitLocked = isReadyMadeProduct(selectedSingleMat) || isSinglePatti;
+  const singleDefaultUnit = isReadyMadeProduct(selectedSingleMat) ? 'PCS' : isSinglePatti ? 'KG' : selectedSingleMat?.unit || selectedSingleMat?.sellingUnit || 'PCS';
+  const singleUnit = !singleUnitLocked && singleUnitOverride ? singleUnitOverride : singleDefaultUnit;
   const sQtyNum = typeof singleQty === 'number' ? singleQty : 0;
   const sRateNum = typeof singleRate === 'number' ? singleRate : 0;
   const singleSubtotal = sQtyNum * sRateNum;
@@ -374,6 +385,7 @@ export const RawMaterialPurchaseView: React.FC = () => {
     ]);
 
     setSingleMatId(defaultMat?.id || '');
+    setSingleUnitOverride('');
     setSingleQty('');
     setSingleRate(defaultMat?.avgRate || '');
   };
@@ -536,6 +548,7 @@ export const RawMaterialPurchaseView: React.FC = () => {
         materialName: itemSummary,
         notes: editNotes.trim(),
         items,
+        ...(items.length === 1 ? { unit: items[0].unit } : {}),
       };
 
       await updatePurchaseBill(editingPurchase.id, changes);
@@ -1271,7 +1284,23 @@ export const RawMaterialPurchaseView: React.FC = () => {
                           }}
                           className="w-full px-2 py-1.5 rounded-lg border border-slate-300 font-bold text-center"
                         />
-                        <span className="text-[11px] text-slate-500 font-bold">{it.unit}</span>
+                        {isUnitLocked(it.materialId) ? (
+                          <span className="text-[11px] text-slate-500 font-bold">{it.unit}</span>
+                        ) : (
+                          <select
+                            aria-label="Unit"
+                            value={it.unit === 'KG' ? 'KG' : 'PCS'}
+                            onChange={(e) => {
+                              const updated = [...editLines];
+                              updated[idx] = { ...updated[idx], unit: e.target.value === 'KG' ? 'KG' : 'PCS' };
+                              setEditLines(updated);
+                            }}
+                            className="shrink-0 px-1 py-1.5 rounded-lg border border-slate-300 text-[11px] font-bold bg-white"
+                          >
+                            <option value="KG">KG</option>
+                            <option value="PCS">PCS</option>
+                          </select>
+                        )}
                       </div>
 
                       <div className="w-full sm:w-28 flex items-center gap-1">
@@ -1645,7 +1674,19 @@ export const RawMaterialPurchaseView: React.FC = () => {
                             placeholder="Qty"
                             className="w-full px-2 py-2 rounded-lg border border-slate-300 text-xs font-bold text-center"
                           />
-                          <span className="text-xs font-bold text-slate-500 shrink-0">{line.unit}</span>
+                          {isUnitLocked(line.materialId) ? (
+                            <span className="text-xs font-bold text-slate-500 shrink-0">{line.unit}</span>
+                          ) : (
+                            <select
+                              aria-label="Unit"
+                              value={line.unit === 'KG' ? 'KG' : 'PCS'}
+                              onChange={(e) => handleLineChange(idx, 'unit', e.target.value)}
+                              className="shrink-0 px-1 py-2 rounded-lg border border-slate-300 text-xs font-bold bg-white"
+                            >
+                              <option value="KG">KG</option>
+                              <option value="PCS">PCS</option>
+                            </select>
+                          )}
                         </div>
 
                         <div className="w-full sm:w-28 flex items-center gap-1">
@@ -1818,6 +1859,7 @@ export const RawMaterialPurchaseView: React.FC = () => {
                       value={singleMatId}
                       onChange={(id) => {
                         setSingleMatId(id);
+                        setSingleUnitOverride('');
                         const m = purchasableItems.find((mat) => mat.id === id);
                         const readyMade = isReadyMadeProduct(m);
                         setSingleRate(readyMade ? (m?.purchaseRate ?? m?.estCost ?? 0) : (m?.avgRate || ''));
@@ -1842,6 +1884,17 @@ export const RawMaterialPurchaseView: React.FC = () => {
                         placeholder={`Quantity in ${singleUnit}`}
                         className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold"
                       />
+                      {!singleUnitLocked && (
+                        <select
+                          aria-label="Unit"
+                          value={singleUnit === 'KG' ? 'KG' : 'PCS'}
+                          onChange={(e) => setSingleUnitOverride(e.target.value === 'KG' ? 'KG' : 'PCS')}
+                          className="mt-1 w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold bg-white"
+                        >
+                          <option value="KG">KG</option>
+                          <option value="PCS">PCS</option>
+                        </select>
+                      )}
                     </div>
                     <div>
                       <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">

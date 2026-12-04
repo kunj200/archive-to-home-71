@@ -622,7 +622,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
           date: data.date,
           type: 'IN',
           quantity: stockIncrement,
-          unit: readyMadeProduct ? 'PCS' : isPattiOrConvertible ? 'KG' : (mat?.unit || data.unit || 'PCS'),
+          unit: readyMadeProduct ? 'PCS' : isPattiOrConvertible ? 'KG' : (data.unit || mat?.unit || 'PCS'),
           balanceAfter: newStock,
           referenceNo: data.billNo || purchaseId,
           notes: readyMadeProduct
@@ -673,6 +673,17 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const batch = writeBatch(db);
       // Same document is updated; payments history and stock movements are left untouched.
       batch.update(doc(db, 'purchases', id), { ...data, updatedAt: now });
+      // A changed unit relabels this bill's own purchase IN ledger entries; quantities and stock stay as they are.
+      const oldItems = existing.items?.length ? existing.items : [{ materialId: existing.materialId, unit: existing.unit } as PurchaseItem];
+      for (const item of data.items || []) {
+        const before = oldItems.find((o) => o.materialId === item.materialId);
+        if (!before || !item.unit || (before.unit || 'PCS') === item.unit) continue;
+        for (const entry of stockLedger) {
+          if (entry.type === 'IN' && entry.itemId === item.materialId && entry.referenceNo === (existing.billNo || id) && entry.unit !== item.unit) {
+            batch.update(doc(db, 'stock_ledger', entry.id), { unit: item.unit });
+          }
+        }
+      }
       const supplierId = data.supplierId ?? existing.supplierId;
       if (supplierId && (newFinal !== oldFinal || newPaid !== oldPaid || newDisc !== oldDisc || newBal !== oldBal)) {
         batch.update(doc(db, 'suppliers', supplierId), {
