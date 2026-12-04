@@ -3,9 +3,10 @@ import { compareEntryAsc } from './entrySort';
 
 export const HISTORY_TYPES = ['Purchase', 'Production', 'Sales', 'Stock Adjustment', 'Opening Stock', 'Wastage', 'Other'] as const;
 export type HistoryType = typeof HISTORY_TYPES[number];
-export type HistoryMovement = StockLedger & { purchaseId?: string; rate?: number; stockValue?: number; amount?: number; movementType?: string };
+export type HistoryMovement = StockLedger & { purchaseId?: string; purchaseItemId?: string; saleItemId?: string; productionLineId?: string; lineItemId?: string; rate?: number; stockValue?: number; amount?: number; movementType?: string };
 export interface HistorySources { purchases: Purchase[]; sales: Sale[]; productionBatches: ProductionBatch[] }
 export interface HistoryLink { collection: 'purchases' | 'sales' | 'production_batches'; id: string }
+export interface HistorySourceLine { record: Record<string, unknown>; index?: number; id?: string }
 export interface HistoryRow { movement: HistoryMovement; category: HistoryType; unit: string; quantityIn: number; quantityOut: number; runningBalance: number; rate?: number; value?: number; link?: HistoryLink }
 export interface HistoryFilter { start: string; end: string; category: string }
 
@@ -19,13 +20,49 @@ export function historySource(movement: HistoryMovement, sources: HistorySources
   if (movement.saleId) return { collection: 'sales', id: movement.saleId };
   if (movement.productionBatchId) return { collection: 'production_batches', id: movement.productionBatchId };
   if (movement.purchaseId) return { collection: 'purchases', id: movement.purchaseId };
-  const purchases = sources.purchases.filter(p => referenceMatches(movement.referenceNo, p.billNo, p.id));
+  const purchases = sources.purchases.filter(p => referenceMatches(movement.referenceNo, p.billNo, p.id) &&
+    !!historySourceLine(movement, { ...p }, 'purchases'));
   if (purchases.length === 1 && purchases[0]) return { collection: 'purchases', id: purchases[0].id };
-  const sales = sources.sales.filter(s => referenceMatches(movement.referenceNo, s.invoiceNo, s.id));
+  const sales = sources.sales.filter(s => referenceMatches(movement.referenceNo, s.invoiceNo, s.id) &&
+    !!historySourceLine(movement, { ...s }, 'sales'));
   if (sales.length === 1 && sales[0]) return { collection: 'sales', id: sales[0].id };
-  const batches = sources.productionBatches.filter(b => referenceMatches(movement.referenceNo, b.batchNumber, b.id));
+  const batches = sources.productionBatches.filter(b => referenceMatches(movement.referenceNo, b.batchNumber, b.id) &&
+    !!historySourceLine(movement, { ...b }, 'production_batches'));
   if (batches.length === 1 && batches[0]) return { collection: 'production_batches', id: batches[0].id };
   return undefined;
+}
+
+// Resolve against the freshly read document, not a bill's first row or a mutable name.
+// Legacy embedded purchase/sale items have no line ID: retain their real array
+// position and material/product ID instead of inventing an ID or writing a migration.
+export function historySourceLine(movement: HistoryMovement, source: Record<string, unknown>, collection: HistoryLink['collection']): HistorySourceLine | undefined {
+  const explicitId = (collection === 'purchases' ? movement.purchaseItemId : collection === 'sales' ? movement.saleItemId : movement.productionLineId) ?? movement.lineItemId;
+  const raw = source[collection === 'production_batches' ? 'lines' : 'items'];
+  const entries: HistorySourceLine[] = Array.isArray(raw) && raw.length ? raw.flatMap((value: unknown, index) => {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return [];
+    const record = value as Record<string, unknown>;
+    return [{ record, index, ...(typeof record['id'] === 'string' ? { id: record['id'] } : {}) }];
+  }) : [{ record: source }];
+  const matchesItem = (record: Record<string, unknown>) => {
+    if (collection === 'purchases') return record['materialId'] === movement.itemId || record['productId'] === movement.itemId;
+    if (movement.itemType === 'BOX') return record['productId'] === movement.itemId;
+    const consumed = record['materialsConsumed'];
+    return Array.isArray(consumed) && consumed.some((item: unknown) => item && typeof item === 'object' &&
+      (item as Record<string, unknown>)['materialId'] === movement.itemId);
+  };
+  const matching = entries.filter(entry => (!explicitId || entry.id === explicitId) && matchesItem(entry.record));
+  // Repeated lines for the same product cannot be guessed from quantities/rates.
+  return matching.length === 1 ? matching[0] : undefined;
+}
+
+export function historySourceDifferences(movement: HistoryMovement, line: HistorySourceLine, collection: HistoryLink['collection']): string[] {
+  if (collection !== 'purchases') return [];
+  const differences: string[] = [];
+  const recordedRate = movementRate(movement);
+  if (typeof line.record['quantity'] === 'number' && line.record['quantity'] !== movement.quantity) differences.push('quantity');
+  if (typeof line.record['unit'] === 'string' && historyUnit(line.record['unit']) !== historyUnit(movement.unit)) differences.push('unit');
+  if (recordedRate !== undefined && typeof line.record['rate'] === 'number' && line.record['rate'] !== recordedRate) differences.push('rate');
+  return differences;
 }
 
 export function historyCategory(movement: HistoryMovement, link?: HistoryLink): HistoryType {

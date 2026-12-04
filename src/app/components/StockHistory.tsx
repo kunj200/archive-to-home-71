@@ -5,7 +5,7 @@ import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@/compone
 import { useData } from '../context/DataContext';
 import { collection, db, doc, getDoc, getDocs, onSnapshot } from '../lib/docstore';
 import { formatDate, formatINR } from '../utils/formatters';
-import { buildStockHistory, filterStockHistory, stockHistoryTotals, historyUnit, HISTORY_TYPES, type HistoryMovement, type HistoryRow } from '../utils/stockHistory';
+import { buildStockHistory, filterStockHistory, stockHistoryTotals, historySourceLine, historySourceDifferences, historyUnit, HISTORY_TYPES, type HistoryMovement, type HistoryRow, type HistorySourceLine } from '../utils/stockHistory';
 
 const fieldLabel = (key: string) => key.replace(/([a-z])([A-Z])/g, '$1 $2').replaceAll('_', ' ').replace(/^./, c => c.toUpperCase());
 function RecordFields({ record }: { record: Record<string, unknown> }) {
@@ -29,7 +29,7 @@ export function StockHistory({ initialItemId, itemKind, onClose }: { initialItem
   const [movements, setMovements] = useState<HistoryMovement[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [detail, setDetail] = useState<{ title: string; record: Record<string, unknown> } | null>(null);
+  const [detail, setDetail] = useState<{ title: string; record: Record<string, unknown>; movement: HistoryMovement; sourceId?: string; line?: HistorySourceLine; differences: string[]; linked: boolean } | null>(null);
   const [openingRecord, setOpeningRecord] = useState(false);
   const [detailError, setDetailError] = useState('');
   const sources = useMemo(() => ({ purchases, sales, productionBatches }), [purchases, sales, productionBatches]);
@@ -65,17 +65,25 @@ export function StockHistory({ initialItemId, itemKind, onClose }: { initialItem
     try {
       let record: Record<string, unknown> = { ...row.movement };
       let title: string = `${row.category} record`;
+      let line: HistorySourceLine | undefined;
+      let linked = false;
+      let differences: string[] = [];
       if (row.link) {
         const snapshot = await getDoc(doc(db, row.link.collection, row.link.id));
-        if (snapshot.exists()) record = snapshot.data() as Record<string, unknown>;
+        if (snapshot.exists()) { record = { ...snapshot.data(), id: snapshot.id }; linked = true; }
         else if (row.link.collection === 'production_batches') {
           const archives = await getDocs(collection(db, 'production_reset_archive'));
           const archive = archives.docs.map(entry => entry.data() as Record<string, unknown>).find(entry => entry['originalId'] === row.link?.id);
-          if (archive) { record = archive; title = 'Archived Production Batch'; }
+          if (archive) { record = archive; title = 'Archived Production Batch'; linked = true; }
           else { title = 'Production movement — source unavailable'; }
         } else title = `${row.category} movement — source unavailable`;
+        if (linked) {
+          line = historySourceLine(row.movement, record, row.link.collection);
+          if (line) differences = historySourceDifferences(row.movement, line, row.link.collection);
+        }
       }
-      setDetail({ title, record });
+      setDetail({ title, record, movement: row.movement, linked, differences,
+        ...(row.link ? { sourceId: row.link.id } : {}), ...(line ? { line } : {}) });
     } catch { setDetailError('The linked record could not be loaded. Please try again.'); }
     finally { setOpeningRecord(false); }
   }
@@ -87,7 +95,19 @@ export function StockHistory({ initialItemId, itemKind, onClose }: { initialItem
       <DialogDescription className="sr-only">{detail ? 'Saved transaction details' : 'Recorded inventory movements and balances'}</DialogDescription>
       {detail ? <>
         <Button variant="outline" size="sm" className="self-start" onClick={() => setDetail(null)}><ArrowLeft />Back to stock history</Button>
-        <div className="overflow-y-auto min-h-0"><RecordFields record={detail.record} /></div>
+        <div className="overflow-y-auto min-h-0 space-y-4">
+          {detail.linked && <>
+            <div className="text-xs break-all text-muted-foreground">Source Document ID: {detail.sourceId}</div>
+            {detail.line ? <section aria-label="Exact source line" className="border-y border-border py-3">
+              <h3 className="font-semibold">Selected source line{detail.line.index === undefined ? '' : ` · Item ${detail.line.index + 1}`}</h3>
+              <p className="text-xs text-muted-foreground">{detail.line.id ? `Line Item ID: ${detail.line.id}` : 'Legacy record: no separate line item ID is stored.'}</p>
+              <RecordFields record={detail.line.record} />
+            </section> : <p role="alert" className="text-sm text-destructive">The exact source line is missing or ambiguous. No other item has been selected.</p>}
+            {detail.differences.length > 0 && <p role="alert" className="text-sm text-destructive">The saved source line and original ledger movement differ in {detail.differences.join(', ')}. Both are shown unchanged.</p>}
+          </>}
+          <section aria-label="Original ledger movement"><h3 className="font-semibold">Original ledger movement</h3><RecordFields record={{ ...detail.movement }} /></section>
+          {detail.linked ? <details><summary className="cursor-pointer font-semibold">Complete source record</summary><RecordFields record={detail.record} /></details> : <p className="text-sm text-muted-foreground">No exact source record could be resolved from the saved identifiers.</p>}
+        </div>
       </> : <>
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
           <label className="col-span-2 sm:col-span-1 space-y-1">Product

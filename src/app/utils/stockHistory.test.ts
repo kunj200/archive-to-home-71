@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildStockHistory, filterStockHistory, stockHistoryTotals, historySource, type HistoryMovement, type HistorySources } from './stockHistory';
+import { buildStockHistory, filterStockHistory, stockHistoryTotals, historySource, historySourceLine, historySourceDifferences, type HistoryMovement, type HistorySources } from './stockHistory';
 import type { Purchase } from '../types';
 
 const sources: HistorySources = { purchases: [], sales: [], productionBatches: [] };
@@ -61,7 +61,7 @@ describe('read-only stock history', () => {
     expect(rows[2]).toMatchObject({ quantityOut: 0.5, runningBalance: 0.5 });
   });
   it('links legacy bill references and corrections only when the reference is unambiguous', () => {
-    const purchase: Purchase = { id: 'bill', userId: 'owner', date: '2026-12-01', billNo: 'MB-02', vendorName: 'Supplier', taxPercent: 0, totalAmount: 100, amountPaid: 0, balanceDue: 100, paymentStatus: 'CREDIT', createdAt: '2026-12-01' };
+    const purchase: Purchase = { id: 'bill', userId: 'owner', materialId: 'patti', date: '2026-12-01', billNo: 'MB-02', vendorName: 'Supplier', taxPercent: 0, totalAmount: 100, amountPaid: 0, balanceDue: 100, paymentStatus: 'CREDIT', createdAt: '2026-12-01' };
     const linked = { ...sources, purchases: [purchase] };
     expect(historySource(movement('a', { referenceNo: 'MB-02' }), linked)).toEqual({ collection: 'purchases', id: 'bill' });
     expect(buildStockHistory([movement('b', { referenceNo: 'MB-02-STOCK-CORRECTION', type: 'OUT', quantity: 1 })], 'patti', linked)[0]).toMatchObject({ category: 'Stock Adjustment', link: { collection: 'purchases', id: 'bill' } });
@@ -70,5 +70,38 @@ describe('read-only stock history', () => {
   it('keeps stored stock value distinct from movement amount and preserves precise rates', () => {
     const row = buildStockHistory([movement('a', { stockValue: 1500, rate: 3.125, quantity: 2 })], 'patti', sources)[0];
     expect(row).toMatchObject({ rate: 3.125, value: 6.25, movement: { stockValue: 1500 } });
+  });
+  it('opens MB-02 Patti by material ID, not the first Bottom line, without rewriting its existing discrepancy', () => {
+    const entry = movement('1794687076998_tjbgy2u', { itemId: '1794478431827_mmlux9w', referenceNo: 'MB-02', date: '2026-11-01', quantity: 100, notes: 'Purchase Bill #MB-02 @ ₹2.5/KG' });
+    const bill: Purchase = { id: '1794687076997_j0mki3r', userId: 'owner', billNo: 'MB-02', date: '2026-11-01', vendorName: 'Supplier', taxPercent: 0, totalAmount: 8500, amountPaid: 8500, balanceDue: 0, paymentStatus: 'PAID', createdAt: '2026-11-14T20:11:16.997Z', items: [
+      { materialId: 'bottom', materialName: '2 KG Box Bottom', quantity: 500, unit: 'PCS', rate: 3.85, amount: 1925, isPatti: false },
+      { materialId: '1794478431827_mmlux9w', materialName: '1/4 KG Patti', quantity: 0, unit: 'KG', rate: 0, amount: 0, isPatti: true },
+    ] };
+    const before = JSON.stringify({ entry, bill });
+    expect(historySource(entry, { ...sources, purchases: [bill] })).toEqual({ collection: 'purchases', id: '1794687076997_j0mki3r' });
+    const line = historySourceLine(entry, { ...bill }, 'purchases');
+    expect(line).toMatchObject({ index: 1, record: { materialName: '1/4 KG Patti', unit: 'KG', isPatti: true } });
+    if (!line) throw new Error('Patti source line missing');
+    expect(historySourceDifferences(entry, line, 'purchases')).toEqual(['quantity', 'rate']);
+    expect(JSON.stringify({ entry, bill })).toBe(before);
+  });
+  it('uses stored line IDs for repeated items and never guesses a missing or conflicting line ID', () => {
+    const record = { items: [{ id: 'first', materialId: 'patti', quantity: 100 }, { id: 'second', materialId: 'patti', quantity: 50 }] };
+    expect(historySourceLine(movement('a', { purchaseItemId: 'second' }), record, 'purchases')).toMatchObject({ id: 'second', index: 1 });
+    expect(historySourceLine(movement('a'), record, 'purchases')).toBeUndefined();
+    expect(historySourceLine(movement('a', { purchaseItemId: 'missing' }), record, 'purchases')).toBeUndefined();
+    expect(historySourceLine(movement('a', { purchaseItemId: 'first', itemId: 'bottom' }), record, 'purchases')).toBeUndefined();
+  });
+  it('never substitutes a same-number bill when the explicit document ID is missing', () => {
+    expect(historySource(movement('a', { purchaseId: 'missing-source', referenceNo: 'MB-02' }), sources)).toEqual({ collection: 'purchases', id: 'missing-source' });
+  });
+  it('rejects a legacy reference pointing to a bill that does not contain the movement item', () => {
+    const bill = { id: 'wrong', billNo: 'MB-02', materialId: 'bottom' } as Purchase;
+    expect(historySource(movement('a', { referenceNo: 'MB-02' }), { ...sources, purchases: [bill] })).toBeUndefined();
+  });
+  it('resolves exact sale and production lines by their stored IDs', () => {
+    expect(historySourceLine(movement('a', { itemId: 'box', itemType: 'BOX', saleItemId: 'sale-line' }), { items: [{ id: 'sale-line', productId: 'box', quantity: 12 }] }, 'sales')).toMatchObject({ id: 'sale-line', index: 0 });
+    expect(historySourceLine(movement('b', { productionLineId: 'production-line' }), { lines: [{ id: 'production-line', productId: 'box', materialsConsumed: [{ materialId: 'patti', quantity: 3 }] }] }, 'production_batches')).toMatchObject({ id: 'production-line', index: 0 });
+    expect(historySourceLine(movement('c', { itemId: 'box', itemType: 'BOX', productionLineId: 'production-line' }), { lines: [{ id: 'production-line', productId: 'box' }] }, 'production_batches')).toMatchObject({ id: 'production-line' });
   });
 });

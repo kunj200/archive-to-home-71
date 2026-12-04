@@ -171,3 +171,9 @@
 - [x] Build a read-only shared ledger with actual movements, unit-separated balances, date/type/product filters and source-record details.
 - [x] Add View Stock History to every raw-material and finished-goods card, Patti cards and Product Master rows; reuse it for the existing raw-material ledger.
 - [x] Passed 23 focused tests and signed-in desktop/390px checks for purchase, sales, production, archived batch and correction links, product/date/type filters and Patti KG history; zero write requests and all 1,305 records retained fingerprint f668fd80c205d8555c23dcb5133a1120.
+
+# Exact stock-history source references
+
+- [x] Resolve source document and exact line by stored identifiers, with safe legacy matching and no guessed links; legacy MB-02 has no separate line IDs and resolves its unique material ID to item 8.
+- [x] Show the selected source line before the complete bill and retain the original ledger details when source values differ; MB-02 source Patti is 0 KG at ₹0 while its ledger records 100 KG at ₹2.50, both preserved.
+- [x] Passed 17 focused tests and signed-in desktop/390px MB-02 checks, zero write requests or page errors; all 1,305 records retain fingerprint 647254292cc9fd7f42f3165d5057b9f8. Transaction date is 1 November; 15 November is its IST creation time.
