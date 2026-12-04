@@ -1,6 +1,8 @@
 // @ts-nocheck -- imported as-is from the original project (written for a looser TypeScript config)
 import React, { useState, useMemo } from 'react';
 import { useData } from '../../context/DataContext';
+import { StockHistory } from '../StockHistory';
+import { Button } from '@/components/ui/button';
 import { formatINR, formatIndianNumber, formatDate, getTodayDate } from '../../utils/formatters';
 import { Material, Product, MaterialCategory, UnitType } from '../../types';
 import { isReadyMadeProduct } from '../../utils/productSourcing';
@@ -10,6 +12,7 @@ import {
 } from '../../utils/masterItemConversion';
 import {
   Package,
+  History,
   Boxes,
   Plus,
   Search,
@@ -47,6 +50,7 @@ export const ProductMasterView: React.FC = () => {
   } = useData();
 
   const [activeTab, setActiveTab] = useState<'ALL' | 'RAW_MATERIAL' | 'READY_BOX' | 'LOW_STOCK' | 'INACTIVE'>('ALL');
+  const [historyItem, setHistoryItem] = useState<{ id: string; kind: 'MATERIAL' | 'BOX' } | null>(null);
   const [search, setSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('ALL');
   const [selectedUnit, setSelectedUnit] = useState<string>('ALL');
@@ -756,6 +760,7 @@ export const ProductMasterView: React.FC = () => {
                       </td>
 
                       <td className="p-3 text-center">
+                        <Button variant="outline" size="sm" className="mb-1 text-xs" onClick={() => setHistoryItem({ id: item.id, kind: item.itemType === 'MATERIAL' ? 'MATERIAL' : 'BOX' })}><History />View Stock History</Button>
                         <button
                           type="button"
                           onClick={() => handleOpenEdit(item)}
@@ -1153,6 +1158,7 @@ export const ProductMasterView: React.FC = () => {
           </div>
         </div>
       )}
+      {historyItem && <StockHistory initialItemId={historyItem.id} itemKind={historyItem.kind} onClose={() => setHistoryItem(null)} />}
     </div>
   );
 };

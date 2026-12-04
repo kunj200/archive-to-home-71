@@ -1,9 +1,12 @@
 import React, { useState } from 'react';
 import { useData } from '../../context/DataContext';
+import { StockHistory } from '../StockHistory';
+import { Button } from '@/components/ui/button';
 import { formatINR, formatIndianNumber, BOX_CATEGORIES } from '../../utils/formatters';
 import { Product, BoxSize } from '../../types';
 import {
   PackageCheck,
+  History,
   Plus,
   Search,
   AlertTriangle,
@@ -28,6 +31,7 @@ export const ReadyBoxStockView: React.FC = () => {
     updateBOM,
   } = useData();
 
+  const [historyItemId, setHistoryItemId] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [selectedSize, setSelectedSize] = useState<string>('ALL');
   const [showAddModal, setShowAddModal] = useState(false);
@@ -525,7 +529,8 @@ export const ReadyBoxStockView: React.FC = () => {
               </div>
 
               {/* Action Buttons */}
-              <div className="flex items-center justify-between gap-2 mt-4 pt-3 border-t border-slate-100">
+              <div className="flex flex-wrap items-center justify-between gap-2 mt-4 pt-3 border-t border-slate-100">
+                <Button variant="outline" size="sm" className="text-xs" onClick={() => setHistoryItemId(p.id)}><History />View Stock History</Button>
                 <button
                   type="button"
                   onClick={() => handleOpenAdjust(p)}
@@ -946,6 +951,7 @@ export const ReadyBoxStockView: React.FC = () => {
           </div>
         </div>
       )}
+      {historyItemId !== null && <StockHistory initialItemId={historyItemId} itemKind="BOX" onClose={() => setHistoryItemId(null)} />}
     </div>
   );
 };

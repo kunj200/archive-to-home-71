@@ -1,10 +1,13 @@
 // @ts-nocheck -- imported as-is from the original project (written for a looser TypeScript config)
 import React, { useState } from 'react';
 import { useData } from '../../context/DataContext';
+import { StockHistory } from '../StockHistory';
+import { Button } from '@/components/ui/button';
 import { formatINR, formatIndianNumber, formatDate } from '../../utils/formatters';
 import { Material } from '../../types';
 import {
   Layers,
+  History,
   Plus,
   Scale,
   Edit2,
@@ -41,6 +44,7 @@ export const PattiMasterView: React.FC<PattiMasterViewProps> = ({ onNavigateToPu
   );
 
   // States
+  const [historyItemId, setHistoryItemId] = useState<string | null>(null);
   const [editingPatti, setEditingPatti] = useState<Material | null>(null);
   const [editPiecesPerKg, setEditPiecesPerKg] = useState<number | ''>('');
   const [editRatePerKg, setEditRatePerKg] = useState<number | ''>(180);
@@ -430,6 +434,7 @@ export const PattiMasterView: React.FC<PattiMasterViewProps> = ({ onNavigateToPu
                   </div>
                 </div>
 
+                <Button variant="outline" size="sm" className="mt-3 w-full text-xs" onClick={() => setHistoryItemId(patti.id)}><History />View Stock History</Button>
                 {/* Actions */}
                 <div className="mt-4 pt-3 border-t border-slate-100 flex items-center gap-2">
                   <button
@@ -1060,6 +1065,7 @@ export const PattiMasterView: React.FC<PattiMasterViewProps> = ({ onNavigateToPu
           </div>
         </div>
       )}
+      {historyItemId !== null && <StockHistory initialItemId={historyItemId} itemKind="MATERIAL" onClose={() => setHistoryItemId(null)} />}
     </div>
   );
 };

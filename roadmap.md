@@ -165,3 +165,9 @@
 - [x] Read every current and archived module record without writes, preserving IDs, dates, quantities, rates, amounts and complete nested data.
 - [x] Generate 23 sheets for parent records, line items, stock, adjustments, payments, expenses, masters, archives and supporting records; include empty modules as sheets.
 - [x] Verified a real 1,304-record XLSX download, all source row counts, zero write requests, unchanged database fingerprint `0fa177b877e0ca86f7b139187a67109a`, desktop/390px layouts, typecheck and all 195 tests.
+
+# Stock history across inventory
+
+- [x] Build a read-only shared ledger with actual movements, unit-separated balances, date/type/product filters and source-record details.
+- [x] Add View Stock History to every raw-material and finished-goods card, Patti cards and Product Master rows; reuse it for the existing raw-material ledger.
+- [x] Passed 23 focused tests and signed-in desktop/390px checks for purchase, sales, production, archived batch and correction links, product/date/type filters and Patti KG history; zero write requests and all 1,305 records retained fingerprint f668fd80c205d8555c23dcb5133a1120.

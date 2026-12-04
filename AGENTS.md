@@ -35,3 +35,5 @@ use the editor.
 - Production writes use exact stock/version preconditions inside `apply_doc_ops` before committing any movements. Why: stale concurrent clients must not double-reverse stock or overspend available inventory.
 - Sales invoice defaults are centralized in a pure utility and numbering reads existing invoice numbers. Why: prevents random numbering and makes default rules testable without changing records.
 - Customer ledger corrections use deterministic receipt links and a pure transaction planner, then atomically guard and update existing payment/invoice/customer records with same-ID audit history and request confirmation markers. Why: receipt mirrors must not double-count, and payment corrections must never touch stock or partially update balances.
+
+- Stock history uses the shared read-only StockHistory component and a pure movement planner; balances are accumulated by recorded unit and linked/archived details are read through docstore. Why: retains every real movement without inventing opening stock, mixing KG/PCS or modifying historical records.

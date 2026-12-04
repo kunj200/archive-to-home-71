@@ -1,9 +1,10 @@
-import { compareEntryDesc } from '../../utils/entrySort';
 import React, { useState } from 'react';
 import { useData } from '../../context/DataContext';
 import { formatINR, formatIndianNumber, formatDate, UNIT_LABELS, MATERIAL_CATEGORIES } from '../../utils/formatters';
 import { calculateMaterialStockValue } from '../../utils/inventoryCalculations';
 import { MaterialWastageModal } from './MaterialWastageModal';
+import { StockHistory } from '../StockHistory';
+import { Button } from '@/components/ui/button';
 import { Material, UnitType } from '../../types';
 import {
   Boxes,
@@ -14,8 +15,6 @@ import {
   History,
   Edit2,
   Trash2,
-  ArrowUpRight,
-  ArrowDownRight,
   CheckCircle2,
 } from 'lucide-react';
 
@@ -25,7 +24,7 @@ export const RawMaterialStockView: React.FC = () => {
   const [search, setSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('ALL');
   const [showAddModal, setShowAddModal] = useState(false);
-  const [showLedgerModal, setShowLedgerModal] = useState(false);
+  const [historyItemId, setHistoryItemId] = useState<string | null>(null);
   const [showWastageModal, setShowWastageModal] = useState(false);
   const [editingMaterial, setEditingMaterial] = useState<Material | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -115,10 +114,6 @@ export const RawMaterialStockView: React.FC = () => {
 
   const totalRawValue = calculateMaterialStockValue(materials);
 
-  // Material ledger records
-  const materialLedger = stockLedger
-    .filter((l) => l.itemType === 'MATERIAL')
-    .sort(compareEntryDesc);
 
   return (
     <div className="space-y-6 pb-20 lg:pb-8">
@@ -146,7 +141,7 @@ export const RawMaterialStockView: React.FC = () => {
 
           <button
             type="button"
-            onClick={() => setShowLedgerModal(true)}
+            onClick={() => setHistoryItemId('')}
             className="px-3.5 py-2.5 rounded-2xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 font-bold text-xs lg:text-sm shadow-xs transition-colors flex items-center gap-2 cursor-pointer"
           >
             <History className="w-4 h-4 text-emerald-700" />
@@ -328,7 +323,8 @@ export const RawMaterialStockView: React.FC = () => {
               </div>
 
               {/* Action Buttons */}
-              <div className="flex items-center justify-end gap-2 mt-4 pt-3 border-t border-slate-100">
+              <div className="flex flex-wrap items-center justify-end gap-2 mt-4 pt-3 border-t border-slate-100">
+                <Button variant="outline" size="sm" className="mr-auto text-xs" onClick={() => setHistoryItemId(m.id)}><History />View Stock History</Button>
                 <button
                   type="button"
                   onClick={() => handleOpenEdit(m)}
@@ -524,84 +520,7 @@ export const RawMaterialStockView: React.FC = () => {
         </div>
       )}
 
-      {/* Stock Ledger History Modal */}
-      {showLedgerModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          <div
-            className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs transition-opacity"
-            onClick={() => setShowLedgerModal(false)}
-          />
-
-          <div className="relative bg-white rounded-3xl max-w-3xl w-full max-h-[85vh] flex flex-col shadow-2xl p-6 border border-slate-100 z-10 animate-in zoom-in-95 duration-150">
-            <div className="flex items-center justify-between pb-4 border-b border-slate-100">
-              <div>
-                <h3 className="font-extrabold text-lg text-slate-900 flex items-center gap-2">
-                  <History className="w-5 h-5 text-emerald-700" />
-                  <span>Raw Material Stock Ledger / आवक-जावक बही</span>
-                </h3>
-                <p className="text-xs text-slate-500">कच्चा माल खरीद और उत्पादन में खपत का ब्यौरा</p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowLedgerModal(false)}
-                className="w-8 h-8 rounded-full bg-slate-100 text-slate-500 flex items-center justify-center hover:bg-slate-200 cursor-pointer"
-              >
-                ✕
-              </button>
-            </div>
-
-            <div className="flex-1 overflow-y-auto py-3">
-              {materialLedger.length === 0 ? (
-                <div className="text-center py-12 text-xs text-slate-400">
-                  No stock ledger entries yet.
-                </div>
-              ) : (
-                <div className="divide-y divide-slate-100 text-xs">
-                  {materialLedger.map((l) => (
-                    <div key={l.id} className="py-3 flex items-center justify-between gap-3">
-                      <div className="flex items-center gap-3">
-                        <div
-                          className={`w-8 h-8 rounded-xl flex items-center justify-center font-bold text-xs shrink-0 ${
-                            l.type === 'IN'
-                              ? 'bg-emerald-100 text-emerald-800'
-                              : 'bg-rose-100 text-rose-800'
-                          }`}
-                        >
-                          {l.type === 'IN' ? (
-                            <ArrowDownRight className="w-4 h-4" />
-                          ) : (
-                            <ArrowUpRight className="w-4 h-4" />
-                          )}
-                        </div>
-                        <div>
-                          <div className="font-bold text-slate-900">{l.itemName}</div>
-                          <div className="text-[11px] text-slate-500">
-                            {formatDate(l.date)} • {l.notes || l.referenceNo || 'Movement'}
-                          </div>
-                        </div>
-                      </div>
-
-                      <div className="text-right">
-                        <div
-                          className={`font-black text-sm ${
-                            l.type === 'IN' ? 'text-emerald-700' : 'text-rose-700'
-                          }`}
-                        >
-                          {l.type === 'IN' ? '+' : '-'}
-                          {formatIndianNumber(l.quantity)} {l.unit}
-                        </div>
-                        <div className="text-[10px] text-slate-400 font-medium">
-                          Bal: {formatIndianNumber(l.balanceAfter)} {l.unit}
-                        </div>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
+      {historyItemId !== null && <StockHistory initialItemId={historyItemId} itemKind="MATERIAL" onClose={() => setHistoryItemId(null)} />}
     </div>
   );
 };
