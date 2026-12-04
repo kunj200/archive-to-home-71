@@ -9,7 +9,15 @@ import {
   CheckCircle2,
   ShieldCheck,
   CreditCard,
+  FileSpreadsheet,
+  Loader2,
+  AlertCircle,
 } from 'lucide-react';
+import {
+  deliverFile,
+  generateAllDataExcelFile,
+  type GeneratedExcelFile,
+} from '../../utils/excelExport';
 
 export const SettingsView: React.FC = () => {
   const {
@@ -31,6 +39,11 @@ export const SettingsView: React.FC = () => {
 
   const [saving, setSaving] = useState(false);
   const [savedSuccess, setSavedSuccess] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const [exportProgress, setExportProgress] = useState('');
+  const [exportError, setExportError] = useState('');
+  const [exportSuccess, setExportSuccess] = useState('');
+  const [generatedExcel, setGeneratedExcel] = useState<GeneratedExcelFile | null>(null);
 
   // Form State
   const [businessName, setBusinessName] = useState(
@@ -88,6 +101,38 @@ export const SettingsView: React.FC = () => {
     }
   };
 
+  const handleExportAllData = async () => {
+    if (exporting) return;
+    setExporting(true);
+    setExportError('');
+    setExportSuccess('');
+    setExportProgress('Export शुरू हो रहा है…');
+    try {
+      const result = await generateAllDataExcelFile(({ completed, total, collection }) => {
+        setExportProgress(`पढ़ा जा रहा है: ${collection} (${Math.min(completed + 1, total)}/${total})`);
+      });
+      setGeneratedExcel(result);
+      setExportSuccess(
+        `Excel तैयार है: ${result.sourceRecordCount} source records, ${result.sheetCount} sheets. Download शुरू किया गया है।`
+      );
+      await deliverFile(result.blob, result.fileName);
+    } catch (error) {
+      console.error('Excel export failed:', error);
+      setExportError(error instanceof Error ? error.message : 'Excel export नहीं हो सका। कृपया फिर कोशिश करें।');
+    } finally {
+      setExporting(false);
+      setExportProgress('');
+    }
+  };
+
+  const handleDownloadGeneratedExcel = () => {
+    if (!generatedExcel) return;
+    setExportError('');
+    void deliverFile(generatedExcel.blob, generatedExcel.fileName).catch((error: unknown) => {
+      setExportError(error instanceof Error ? error.message : 'Excel download नहीं हो सका।');
+    });
+  };
+
   const handleExportBackup = () => {
     const backupData = {
       exportedAt: new Date().toISOString(),
@@ -129,7 +174,16 @@ export const SettingsView: React.FC = () => {
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            onClick={handleExportAllData}
+            disabled={exporting}
+            className="px-3.5 py-2.5 rounded-2xl bg-emerald-700 hover:bg-emerald-800 disabled:opacity-60 text-white font-bold text-xs lg:text-sm shadow-xs transition-colors flex items-center gap-2 cursor-pointer disabled:cursor-wait"
+          >
+            {exporting ? <Loader2 className="w-4 h-4 animate-spin" /> : <FileSpreadsheet className="w-4 h-4" />}
+            <span>{exporting ? 'Exporting…' : 'Export All Data / पूरा डेटा Excel'}</span>
+          </button>
           <button
             type="button"
             onClick={handleExportBackup}
@@ -139,6 +193,45 @@ export const SettingsView: React.FC = () => {
             <span>Export JSON Backup / बैकअप</span>
           </button>
         </div>
+      </div>
+
+      <div className="bg-white rounded-3xl p-4 sm:p-5 border border-slate-200/80 shadow-xs space-y-3">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-start gap-3">
+            <FileSpreadsheet className="w-5 h-5 text-emerald-700 shrink-0 mt-0.5" />
+            <div>
+              <h3 className="text-sm font-extrabold text-slate-900">Complete Read-only Excel Export</h3>
+              <p className="text-[11px] sm:text-xs text-slate-500 mt-0.5">
+                सभी पुराने और नए records, line items, stock ledger, payments और masters अलग sheets में। Export से database में कोई बदलाव नहीं होता।
+              </p>
+            </div>
+          </div>
+          {generatedExcel && !exporting && (
+            <button
+              type="button"
+              onClick={handleDownloadGeneratedExcel}
+              className="shrink-0 px-3.5 py-2 rounded-xl bg-white hover:bg-slate-50 border border-emerald-200 text-emerald-800 font-bold text-xs flex items-center justify-center gap-2 cursor-pointer"
+            >
+              <Download className="w-4 h-4" />
+              <span>Download Excel Again</span>
+            </button>
+          )}
+        </div>
+        {exportProgress && (
+          <p role="status" className="text-xs font-semibold text-slate-600 flex items-center gap-2">
+            <Loader2 className="w-3.5 h-3.5 animate-spin text-emerald-700" /> {exportProgress}
+          </p>
+        )}
+        {exportSuccess && (
+          <p role="status" className="text-xs font-semibold text-emerald-800 flex items-start gap-2">
+            <CheckCircle2 className="w-4 h-4 shrink-0" /> {exportSuccess}
+          </p>
+        )}
+        {exportError && (
+          <p role="alert" className="text-xs font-semibold text-red-700 flex items-start gap-2">
+            <AlertCircle className="w-4 h-4 shrink-0" /> Export पूरा नहीं हुआ: {exportError}
+          </p>
+        )}
       </div>
 
       {/* Main Settings Form */}

@@ -158,3 +158,10 @@
 - [x] Add confirmed, audited payment/discount deletion; owner confirmed sales invoices must not be deleted.
 - [x] Atomically reconcile invoice allocations and customer summaries, deduplicate receipt mirrors and recompute dated running balances.
 - [x] Passed 37 focused tests and signed-in edit/reallocation/delete/lost-response/rollback workflows; 390px forms verified, temporary records removed and all 1,198 genuine records unchanged.
+
+# Read-only Excel data export
+
+- [x] Add an Export All Data button in Settings with clear progress, success and error states.
+- [x] Read every current and archived module record without writes, preserving IDs, dates, quantities, rates, amounts and complete nested data.
+- [x] Generate 23 sheets for parent records, line items, stock, adjustments, payments, expenses, masters, archives and supporting records; include empty modules as sheets.
+- [x] Verified a real 1,304-record XLSX download, all source row counts, zero write requests, unchanged database fingerprint `0fa177b877e0ca86f7b139187a67109a`, desktop/390px layouts, typecheck and all 195 tests.
