@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Material, Product, Purchase, PurchaseItem, StockLedger } from '../types';
-import { planPurchaseStockChange, purchaseItems, purchaseQuantityInStockUnits } from './purchaseStock';
+import { assertPurchasePaymentAmountUnchanged, planPurchaseStockChange, purchaseItems, purchaseQuantityInStockUnits } from './purchaseStock';
 
 const material: Material = {
   id: 'mat-1', userId: 'user-1', name: 'Bottom', category: 'BOTTOM', unit: 'PCS',
@@ -29,6 +29,11 @@ const plan = (existing: Purchase, nextItems: PurchaseItem[], entries: StockLedge
 });
 
 describe('purchase stock corrections', () => {
+  it('requires audited supplier-payment actions for paid-amount changes', () => {
+    expect(() => assertPurchasePaymentAmountUnchanged(1000, 900)).toThrow('audited supplier-payment Edit action');
+    expect(() => assertPurchasePaymentAmountUnchanged(1000, 1000)).not.toThrow();
+  });
+
   it('reverses the original quantity once and applies the revised quantity', () => {
     const result = plan(purchase(), [line(60)], [ledger()]);
     expect(result.updates).toHaveLength(1);

@@ -180,8 +180,8 @@
 
 # Complete ERP audit and functionality repair
 
-- [ ] Audit inventory, purchases, production, sales, khata, labour, expenses, reports, product/BOM, security and failure paths against the uploaded requirements.
-- [ ] Implement only evidenced code fixes while preserving all existing records, business rules, authentication and backend architecture.
-- [ ] Add focused synthetic regression tests for each repaired rule, including rollback, duplicate lines, units, reconciliation and payment reversal.
-- [ ] Run the relevant test suites and browser workflows without retaining temporary records; verify genuine data remains unchanged.
-- [ ] Report fixed defects, changed files, checks, remaining risks and any manual verification honestly.
+- [x] Audit inventory, purchases, production, sales, khata, labour, expenses, reports, product/BOM, security and failure paths against the uploaded requirements.
+- [x] Implement evidenced fixes while preserving existing records, business rules, authentication and backend architecture; keep raw-material shortages blocked.
+- [x] Add synthetic regressions for purchase units/duplicate lines, stock rollback, payment reversal, financial mirrors, reconciliation and paid-amount guards.
+- [x] Pass the complete test/typecheck suite and signed-in desktop/390px browser checks with no business writes; 1,308 records remain across 17 collections.
+- [x] Report fixed defects, verification evidence, the six disclosed stock variances, and remaining COGS/direct-write limitations honestly.

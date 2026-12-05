@@ -185,7 +185,7 @@ export const AccountingView: React.FC = () => {
   // 2. Customer Payments from Khata Receipts collection (if not already duplicated)
   filteredCustomerPayments.forEach((cp: CustomerPayment) => {
     // Avoid duplicate if already captured via s.payments
-    const alreadyCaptured = registerEntries.some(
+    const alreadyCaptured = legacyRegisterEntries.some(
       (e) => e.referenceNo && cp.referenceNo && e.referenceNo === cp.referenceNo && e.amount === cp.amount
     );
     if (!alreadyCaptured) {
@@ -300,7 +300,7 @@ export const AccountingView: React.FC = () => {
 
   // 4. Supplier Payments from Bakaya Payments collection
   filteredSupplierPayments.forEach((sp: SupplierPayment) => {
-    const alreadyCaptured = registerEntries.some(
+    const alreadyCaptured = legacyRegisterEntries.some(
       (e) => e.referenceNo && sp.referenceNo && e.referenceNo === sp.referenceNo && e.amount === sp.amount
     );
     if (!alreadyCaptured) {

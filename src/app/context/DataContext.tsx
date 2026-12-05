@@ -50,7 +50,7 @@ import { createMaterialWastagePlan, type MaterialWastageInput } from '../utils/m
 import { automaticProductSourcing, fixedManufacturingLabourRate, isReadyMadeProduct, isReadyMadeProductName } from '../utils/productSourcing';
 import { calculateProductionLabour } from '../utils/productionLabour';
 import { calculateReadyMadePurchaseStock } from '../utils/readyMadePurchase';
-import { planPurchaseStockChange, purchaseItems, purchaseQuantityInStockUnits, purchaseRateInStockUnits } from '../utils/purchaseStock';
+import { assertPurchasePaymentAmountUnchanged, planPurchaseStockChange, purchaseItems, purchaseQuantityInStockUnits, purchaseRateInStockUnits } from '../utils/purchaseStock';
 import { assertNewLabourWorkerEligible } from '../utils/productionWorkers';
 import { planCustomerReceipt } from '../utils/customerReceipts';
 import { buildFinancialTransactions, cashBankBalances } from '../utils/financialTransactions';
@@ -661,6 +661,24 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
         batch.set(doc(db, 'stock_ledger', ledgerId), ledgerEntry);
       }
 
+      if (data.supplierId) {
+        const supplier = suppliers.find((candidate) => candidate.id === data.supplierId);
+        if (!supplier) throw new Error('Supplier record not found. No purchase was saved.');
+        batch.check(doc(db, 'suppliers', supplier.id), { equals: {
+          totalPurchased: supplier.totalPurchased ?? null,
+          totalPaid: supplier.totalPaid ?? null,
+          balanceDue: supplier.balanceDue ?? null,
+          totalDiscountsReceived: supplier.totalDiscountsReceived ?? null,
+        } });
+        batch.update(doc(db, 'suppliers', supplier.id), {
+          totalPurchased: increment(data.finalPayable ?? data.totalAmount ?? 0),
+          totalPaid: increment(data.amountPaid || 0),
+          balanceDue: increment(data.balanceDue || 0),
+          totalDiscountsReceived: increment(data.totalDiscount || 0),
+          updatedAt: new Date().toISOString(),
+        });
+      }
+
       await batch.commit();
       return purchaseId;
     } catch (err) {
@@ -717,6 +735,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const newBal = data.balanceDue ?? oldBal;
     const oldSupplierId = existing.supplierId;
     const newSupplierId = data.supplierId ?? oldSupplierId;
+    assertPurchasePaymentAmountUnchanged(oldPaid, newPaid);
 
     try {
       const batch = writeBatch(db);
@@ -1053,8 +1072,16 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
         batch.set(doc(db, 'stock_ledger', ledgerId), ledgerEntry);
       }
 
-      // Update Supplier Khatta
+      // Update Supplier Khatta with an exact financial snapshot guard.
       if (data.supplierId) {
+        const supplier = suppliers.find((candidate) => candidate.id === data.supplierId);
+        if (!supplier) throw new Error('Supplier record not found. No purchase was saved.');
+        batch.check(doc(db, 'suppliers', data.supplierId), { equals: {
+          totalPurchased: supplier.totalPurchased ?? null,
+          totalPaid: supplier.totalPaid ?? null,
+          balanceDue: supplier.balanceDue ?? null,
+          totalDiscountsReceived: supplier.totalDiscountsReceived ?? null,
+        } });
         batch.update(doc(db, 'suppliers', data.supplierId), {
           totalPurchased: increment(finalAmount),
           totalPaid: increment(paid),
@@ -1153,11 +1180,23 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     const totalDeduction = payAmount + settlementDiscount;
     if (totalDeduction <= 0) return;
+    if (referenceNo && supplierPayments.some((payment) => payment.supplierId === supplierId && payment.status !== 'REVERSED' && payment.referenceNo === referenceNo)) {
+      throw new Error('This supplier payment reference is already used. No duplicate payment was saved.');
+    }
+    if (purchaseId && !purchases.some((purchase) => purchase.id === purchaseId)) throw new Error('Linked purchase bill was not found. No payment was saved.');
+    if (allocatedBills?.some((allocation) => !purchases.some((purchase) => purchase.id === allocation.purchaseId))) throw new Error('One or more linked purchase bills were not found. No payment was saved.');
 
     try {
       const batch = writeBatch(db);
       const now = new Date().toISOString();
       const paymentDocId = createId();
+      batch.check(doc(db, 'supplier_payments', paymentDocId), { absent: true });
+      batch.check(doc(db, 'suppliers', supplierId), { equals: {
+        totalPaid: supp.totalPaid ?? null,
+        balanceDue: supp.balanceDue ?? null,
+        advanceBalance: supp.advanceBalance ?? null,
+        totalDiscountsReceived: supp.totalDiscountsReceived ?? null,
+      } });
 
       let primaryBillNo: string | undefined = undefined;
 
@@ -1168,6 +1207,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
           const pur = purchases.find((p) => p.id === alloc.purchaseId);
           if (pur) {
             if (!primaryBillNo) primaryBillNo = pur.billNo;
+            batch.check(doc(db, 'purchases', pur.id), { equals: { amountPaid: pur.amountPaid ?? null, balanceDue: pur.balanceDue ?? null, settlementDiscountTotal: pur.settlementDiscountTotal ?? null, payments: pur.payments ?? null, settlementDiscounts: pur.settlementDiscounts ?? null } });
             const curPays: PaymentEntry[] = pur.payments ? [...pur.payments] : [];
             if (alloc.allocatedAmount > 0) {
               curPays.push({
@@ -1177,6 +1217,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 paymentMode: (paymentMode as PaymentMethod) || 'UPI',
                 referenceNo,
                 notes: notesStr || `Allocated payment to ${supp.name}`,
+                supplierPaymentId: paymentDocId,
                 createdAt: now,
               });
             }
@@ -1191,6 +1232,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 discountType: 'FIXED',
                 reason: settlementReason,
                 stage: 'SETTLEMENT',
+                supplierPaymentId: paymentDocId,
                 createdAt: now,
               });
             }
@@ -1216,6 +1258,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
         const pur = purchases.find((p) => p.id === purchaseId);
         if (pur) {
           primaryBillNo = pur.billNo;
+          batch.check(doc(db, 'purchases', pur.id), { equals: { amountPaid: pur.amountPaid ?? null, balanceDue: pur.balanceDue ?? null, settlementDiscountTotal: pur.settlementDiscountTotal ?? null, payments: pur.payments ?? null, settlementDiscounts: pur.settlementDiscounts ?? null } });
           const currentPayments: PaymentEntry[] = pur.payments ? [...pur.payments] : [];
           if (payAmount > 0) {
             currentPayments.push({
@@ -1225,6 +1268,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
               paymentMode: (paymentMode as PaymentMethod) || 'UPI',
               referenceNo,
               notes: notesStr || `Payment to ${supp.name}`,
+              supplierPaymentId: paymentDocId,
               createdAt: now,
             });
           }
@@ -1282,6 +1326,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
           const leftAfterPay = billDue - allocPay;
           const allocDisc = Math.min(remainingDiscToAllocate, leftAfterPay);
 
+          batch.check(doc(db, 'purchases', bill.id), { equals: { amountPaid: bill.amountPaid ?? null, balanceDue: bill.balanceDue ?? null, settlementDiscountTotal: bill.settlementDiscountTotal ?? null, payments: bill.payments ?? null, settlementDiscounts: bill.settlementDiscounts ?? null } });
           const curPays: PaymentEntry[] = bill.payments ? [...bill.payments] : [];
           if (allocPay > 0) {
             curPays.push({
@@ -1291,6 +1336,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
               paymentMode: (paymentMode as PaymentMethod) || 'UPI',
               referenceNo,
               notes: notesStr || `Account payment to ${supp.name}`,
+              supplierPaymentId: paymentDocId,
               createdAt: now,
             });
           }
@@ -1468,82 +1514,8 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const reverseSupplierPayment = async (paymentId: string, reason: string) => {
-    if (!user) throw new Error('User not authenticated');
-    const existing = supplierPayments.find((p) => p.id === paymentId);
-    if (!existing || existing.status === 'REVERSED') return;
-
-    const supp = suppliers.find((s) => s.id === existing.supplierId);
-    if (!supp) return;
-
-    const revAmount = existing.amount || 0;
-    const revDiscount = existing.settlementDiscount || 0;
-    const now = new Date().toISOString();
-    const batch = writeBatch(db);
-
-    const auditEntry: SupplierPaymentAudit = {
-      action: 'REVERSAL',
-      timestamp: now,
-      previousAmount: revAmount,
-      newAmount: 0,
-      previousMode: existing.paymentMode,
-      newMode: 'REVERSED',
-      reason: reason.trim() || 'Payment reversed by authorized user',
-      editedBy: user.email || user.uid,
-    };
-    const updatedAuditTrail = [...(existing.auditTrail || []), auditEntry];
-
-    // If linked to purchase bill
-    if (existing.purchaseId) {
-      const pur = purchases.find((p) => p.id === existing.purchaseId);
-      if (pur) {
-        const curPays: PaymentEntry[] = (pur.payments || []).filter(
-          (p) => !(p.date === existing.date && p.amount === revAmount)
-        );
-        const curDiscs: DiscountEntry[] = (pur.settlementDiscounts || []).filter(
-          (d) => !(d.date === existing.date && d.amount === revDiscount)
-        );
-
-        const billPayable = pur.finalPayable || pur.totalAmount;
-        const newPaid = Math.max(0, (pur.amountPaid || 0) - revAmount);
-        const newDiscTotal = Math.max(0, (pur.settlementDiscountTotal || 0) - revDiscount);
-        const newDue = Math.max(0, billPayable - newPaid - newDiscTotal);
-
-        batch.update(doc(db, 'purchases', existing.purchaseId), {
-          amountPaid: newPaid,
-          settlementDiscountTotal: newDiscTotal,
-          balanceDue: newDue,
-          paymentStatus: newDue <= 0 ? 'PAID' : (newPaid > 0 ? 'PARTIAL' : 'CREDIT'),
-          payments: curPays,
-          settlementDiscounts: curDiscs,
-          updatedAt: now,
-        });
-      }
-    }
-
-    // Re-instate supplier outstanding
-    const curDue = supp.balanceDue || 0;
-    const curPaid = supp.totalPaid || 0;
-    const curDiscs = supp.totalDiscountsReceived || 0;
-
-    batch.update(doc(db, 'suppliers', supp.id), {
-      totalPaid: Math.max(0, curPaid - revAmount),
-      totalDiscountsReceived: Math.max(0, curDiscs - revDiscount),
-      balanceDue: curDue + revAmount + revDiscount,
-      updatedAt: now,
-    });
-
-    batch.update(doc(db, 'supplier_payments', paymentId), {
-      status: 'REVERSED',
-      auditTrail: updatedAuditTrail,
-      updatedAt: now,
-    });
-
-    try {
-      await batch.commit();
-    } catch (err) {
-      handleFirestoreError(err, OperationType.UPDATE, `supplier_payments/${paymentId}`);
-      throw err;
-    }
+    // Delegate to the guarded same-ID planner; never remove entries by date/amount guesses.
+    return deleteSupplierPayment(paymentId, reason.trim() || 'Payment reversed by authorized user');
   };
 
   const deleteSupplierPayment = async (paymentId: string, reason: string = 'Payment deleted by user') => {

@@ -481,6 +481,7 @@ export const RawMaterialPurchaseView: React.FC = () => {
         materialId: singleMatId,
         materialName: selectedSingleMat?.name || 'Raw Material',
         vendorName: vendorName.trim(),
+        supplierId: supplierId || undefined,
         billNo: billNo.trim() || `PUR-${Date.now().toString().slice(-6)}`,
         date,
         quantity: sQtyNum,
@@ -1497,6 +1498,8 @@ export const RawMaterialPurchaseView: React.FC = () => {
                   <input
                     type="number"
                     min="0"
+                    disabled
+                    title="Use Pay Bill or the audited supplier-payment Edit action to change paid amounts."
                     value={editAmountPaid}
                     onChange={(e) => setEditAmountPaid(e.target.value === '' ? '' : Number(e.target.value))}
                     className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold"

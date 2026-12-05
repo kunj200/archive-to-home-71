@@ -5,6 +5,12 @@ const EPSILON = 0.000001;
 const round3 = (value: number) => Math.round((value + Number.EPSILON) * 1000) / 1000;
 const number = (value: unknown) => Number(value) || 0;
 
+export function assertPurchasePaymentAmountUnchanged(originalPaid: number, revisedPaid: number) {
+  if (originalPaid !== revisedPaid) {
+    throw new Error('Use Pay Bill or the audited supplier-payment Edit action to change paid amounts. No bill or payment was changed.');
+  }
+}
+
 export function purchaseItems(purchase: Partial<Purchase>): PurchaseItem[] {
   if (purchase.items?.length) return purchase.items;
   if (!purchase.materialId && !purchase.materialName) return [];
